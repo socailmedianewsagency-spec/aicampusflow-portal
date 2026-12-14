@@ -1,0 +1,348 @@
+// Teachers & Staff Attendance module
+// script.js is page ko window.Pages.teachers se load karta hai
+
+(function () {
+
+    window.Pages = window.Pages || {};
+
+    const STORAGE_KEY = "edumanage_teachers_v1";
+
+    function esc(text) {
+        const d = document.createElement("div");
+        d.textContent = text || "";
+        return d.innerHTML;
+    }
+
+    const defaultTeachers = [
+        {
+            id: 1,
+            name: "Sir Kamran Ahmed",
+            subject: "Mathematics",
+            classes: "5-A, 6-B",
+            phone: "0300-4512890",
+            todayStatus: "Present",
+            checkIn: "07:50 AM"
+        },
+        {
+            id: 2,
+            name: "Miss Ayesha Tariq",
+            subject: "English & Literature",
+            classes: "6-A, 7-B",
+            phone: "0304-7823411",
+            todayStatus: "Present",
+            checkIn: "07:55 AM"
+        },
+        {
+            id: 3,
+            name: "Sir Bilal Hassan",
+            subject: "General Science",
+            classes: "7-A, 8-A",
+            phone: "0321-9834120",
+            todayStatus: "Absent",
+            checkIn: "-"
+        },
+        {
+            id: 4,
+            name: "Miss Sana Malik",
+            subject: "Computer Science",
+            classes: "8-B, 9-A",
+            phone: "0333-6541298",
+            todayStatus: "Leave",
+            checkIn: "-"
+        },
+        {
+            id: 5,
+            name: "Sir Usman Ghani",
+            subject: "Urdu & Islamiat",
+            classes: "5-B, 6-A",
+            phone: "0301-7788990",
+            todayStatus: "Present",
+            checkIn: "08:02 AM"
+        }
+    ];
+
+    function loadTeachers() {
+        try {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) return JSON.parse(saved);
+        } catch (e) {}
+        return defaultTeachers.slice();
+    }
+
+    function saveTeachers(list) {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        } catch (e) {}
+    }
+
+    let teachers = loadTeachers();
+    let renderRef = null;
+    let lastNotice = "";
+
+    function badgeClass(status) {
+        if (status === "Present") return "approved";
+        if (status === "Leave") return "ack";
+        return "new";
+    }
+
+    function currentTimeStr() {
+        const now = new Date();
+        return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function ensureModal() {
+        if (document.getElementById("teacherModal")) return;
+
+        const modalHTML = [
+            '<div class="modal fade" id="teacherModal" tabindex="-1" aria-hidden="true">',
+            '  <div class="modal-dialog modal-dialog-centered">',
+            '    <div class="modal-content">',
+            '      <div class="modal-header">',
+            '        <h5 class="modal-title">Add New Teacher</h5>',
+            '        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>',
+            '      </div>',
+            '      <form id="teacherForm" novalidate>',
+            '        <div class="modal-body">',
+            '          <div class="row g-3">',
+            '            <div class="col-md-6">',
+            '              <label class="form-label">Teacher Name</label>',
+            '              <input type="text" class="form-control" id="tName" placeholder="e.g. Sir Ali Raza" required>',
+            '            </div>',
+            '            <div class="col-md-6">',
+            '              <label class="form-label">Subject</label>',
+            '              <input type="text" class="form-control" id="tSubject" placeholder="e.g. Physics" required>',
+            '            </div>',
+            '            <div class="col-md-6">',
+            '              <label class="form-label">Assigned Classes</label>',
+            '              <input type="text" class="form-control" id="tClasses" placeholder="e.g. 9-A, 10-A" required>',
+            '            </div>',
+            '            <div class="col-md-6">',
+            '              <label class="form-label">Phone Number</label>',
+            '              <input type="text" class="form-control" id="tPhone" placeholder="e.g. 0300-1234567" required>',
+            '            </div>',
+            '          </div>',
+            '        </div>',
+            '        <div class="modal-footer">',
+            '          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>',
+            '          <button type="submit" class="primary-btn">Save Teacher</button>',
+            '        </div>',
+            '      </form>',
+            '    </div>',
+            '  </div>',
+            '</div>'
+        ].join("\n");
+
+        document.body.insertAdjacentHTML("beforeend", modalHTML);
+
+        const form = document.getElementById("teacherForm");
+
+        form.addEventListener("submit", function (e) {
+            e.preventDefault();
+            if (!form.checkValidity()) {
+                form.classList.add("was-validated");
+                return;
+            }
+
+            const newTeacher = {
+                id: Date.now(),
+                name: document.getElementById("tName").value.trim(),
+                subject: document.getElementById("tSubject").value.trim(),
+                classes: document.getElementById("tClasses").value.trim(),
+                phone: document.getElementById("tPhone").value.trim(),
+                todayStatus: "Present",
+                checkIn: currentTimeStr()
+            };
+
+            teachers.unshift(newTeacher);
+            saveTeachers(teachers);
+
+            if (window.logAudit) {
+                window.logAudit("Teachers", "Added new teacher: " + newTeacher.name + " (" + newTeacher.subject + ")");
+            }
+
+            lastNotice = '<div class="content-card notify-card"><div class="notify-head"><i class="bi bi-check-circle-fill"></i><strong>' + esc(newTeacher.name) + ' ko staff record mein add kar diya gaya hai.</strong></div></div>';
+
+            form.reset();
+            form.classList.remove("was-validated");
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("teacherModal")).hide();
+            if (renderRef) renderRef();
+        });
+    }
+        function html() {
+        return [
+            '<div class="att-summary">',
+            '  <div class="stat-card">',
+            '    <div class="stat-icon blue"><i class="bi bi-person-badge-fill"></i></div>',
+            '    <div><span>Total Teachers</span><h3 id="tTotal">0</h3><small>Active Teaching Staff</small></div>',
+            '  </div>',
+            '  <div class="stat-card">',
+            '    <div class="stat-icon green"><i class="bi bi-check-circle-fill"></i></div>',
+            '    <div><span>Present Today</span><h3 id="tPresent">0</h3><small>On Duty</small></div>',
+            '  </div>',
+            '  <div class="stat-card">',
+            '    <div class="stat-icon orange"><i class="bi bi-exclamation-circle-fill"></i></div>',
+            '    <div><span>Absent / Leave</span><h3 id="tAbsent">0</h3><small>Requires Substitute</small></div>',
+            '  </div>',
+            '</div>',
+            '<div class="page-toolbar">',
+            '  <div class="search-box">',
+            '    <i class="bi bi-search"></i>',
+            '    <input type="text" id="teacherSearch" placeholder="Search teacher name, subject ya class...">',
+            '  </div>',
+            '  <select class="form-select filter-select" id="teacherStatusFilter">',
+            '    <option value="">All Attendance</option>',
+            '    <option value="Present">Present</option>',
+            '    <option value="Absent">Absent</option>',
+            '    <option value="Leave">Leave</option>',
+            '  </select>',
+            '  <button class="primary-btn" id="addTeacherBtn">',
+            '    <i class="bi bi-plus-lg"></i> Add Teacher',
+            '  </button>',
+            '</div>',
+            '<div class="content-card table-card">',
+            '  <div class="card-heading">',
+            '    <div>',
+            '      <h5>Teachers Directory &amp; Daily Attendance</h5>',
+            '      <p id="teacherCount"></p>',
+            '    </div>',
+            '  </div>',
+            '  <div class="table-responsive">',
+            '    <div id="teacherTableWrap"></div>',
+            '  </div>',
+            '</div>',
+            '<div id="teacherNoticePanel"></div>'
+        ].join("\n");
+    }
+
+    function init() {
+        ensureModal();
+
+        const searchEl = document.getElementById("teacherSearch");
+        const statusFilterEl = document.getElementById("teacherStatusFilter");
+        const panel = document.getElementById("teacherNoticePanel");
+        const tableWrap = document.getElementById("teacherTableWrap");
+
+        function updateCounts() {
+            document.getElementById("tTotal").textContent = teachers.length;
+            document.getElementById("tPresent").textContent = teachers.filter(function (t) { return t.todayStatus === "Present"; }).length;
+            document.getElementById("tAbsent").textContent = teachers.filter(function (t) { return t.todayStatus !== "Present"; }).length;
+        }
+
+        function renderRows() {
+            const q = searchEl.value.toLowerCase().trim();
+            const statusVal = statusFilterEl.value;
+
+            const list = teachers.filter(function (t) {
+                const text = (t.name + " " + t.subject + " " + t.classes + " " + t.phone).toLowerCase();
+                return (!q || text.includes(q)) && (!statusVal || t.todayStatus === statusVal);
+            });
+
+            document.getElementById("teacherCount").textContent = list.length + " of " + teachers.length + " teachers";
+            tableWrap.innerHTML = "";
+
+            const table = document.createElement("table");
+            table.className = "table align-middle data-table";
+
+            const thead = document.createElement("thead");
+            const headRow = document.createElement("tr");
+            ["Teacher & Contact", "Subject & Classes", "Check-In", "Today's Status", "Mark Attendance"].forEach(function (title, idx) {
+                const th = document.createElement("th");
+                th.textContent = title;
+                if (idx === 4) th.className = "text-end";
+                headRow.appendChild(th);
+            });
+            thead.appendChild(headRow);
+            table.appendChild(thead);
+
+            const tbody = document.createElement("tbody");
+
+            if (!list.length) {
+                const emptyTr = document.createElement("tr");
+                const emptyTd = document.createElement("td");
+                emptyTd.colSpan = 5;
+                emptyTd.className = "empty-state";
+                emptyTd.textContent = "No teachers found.";
+                emptyTr.appendChild(emptyTd);
+                tbody.appendChild(emptyTr);
+            } else {
+                list.forEach(function (t) {
+                    const tr = document.createElement("tr");
+
+                    const td1 = document.createElement("td");
+                    td1.innerHTML = "<strong>" + esc(t.name) + "</strong><div class='sub-text'>" + esc(t.phone) + "</div>";
+
+                    const td2 = document.createElement("td");
+                    td2.innerHTML = "<strong>" + esc(t.subject) + "</strong><div class='sub-text'>Classes: " + esc(t.classes) + "</div>";
+
+                    const td3 = document.createElement("td");
+                    td3.textContent = t.checkIn;
+
+                    const td4 = document.createElement("td");
+                    td4.innerHTML = "<span class='status-badge " + badgeClass(t.todayStatus) + "'>" + esc(t.todayStatus) + "</span>";
+
+                    const td5 = document.createElement("td");
+                    td5.className = "text-end";
+
+                    ["Present", "Absent", "Leave"].forEach(function (st) {
+                        const btn = document.createElement("button");
+                        btn.className = "outline-btn small-btn me-1";
+                        btn.textContent = st;
+                        btn.setAttribute("data-mark", st);
+                        btn.setAttribute("data-id", t.id);
+                        if (t.todayStatus === st) btn.disabled = true;
+                        td5.appendChild(btn);
+                    });
+
+                    tr.appendChild(td1);
+                    tr.appendChild(td2);
+                    tr.appendChild(td3);
+                    tr.appendChild(td4);
+                    tr.appendChild(td5);
+                    tbody.appendChild(tr);
+                });
+            }
+
+            table.appendChild(tbody);
+            tableWrap.appendChild(table);
+            updateCounts();
+            panel.innerHTML = lastNotice;
+        }
+
+        renderRef = renderRows;
+
+        searchEl.addEventListener("input", renderRows);
+        statusFilterEl.addEventListener("change", renderRows);
+
+        document.getElementById("addTeacherBtn").addEventListener("click", function () {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("teacherModal")).show();
+        });
+
+        tableWrap.addEventListener("click", function (e) {
+            const btn = e.target.closest("[data-mark]");
+            if (!btn) return;
+
+            const id = Number(btn.getAttribute("data-id"));
+            const newStatus = btn.getAttribute("data-mark");
+            const teacher = teachers.find(function (t) { return t.id === id; });
+
+            if (teacher && teacher.todayStatus !== newStatus) {
+                teacher.todayStatus = newStatus;
+                teacher.checkIn = newStatus === "Present" ? currentTimeStr() : "-";
+                saveTeachers(teachers);
+
+                if (window.logAudit) {
+                    window.logAudit("Teachers", "Marked " + teacher.name + " as " + newStatus);
+                }
+
+                lastNotice = '<div class="content-card notify-card"><div class="notify-head"><i class="bi bi-check-circle-fill"></i><strong>' + esc(teacher.name) + ' ki aaj ki attendance "' + newStatus + '" mark ho gayi hai.</strong></div></div>';
+                renderRows();
+            }
+        });
+
+        renderRows();
+    }
+
+    window.Pages.teachers = { html: html, init: init };
+
+})();
+

@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>School Management System | Admin</title>
+
+    <!-- Bootstrap CSS -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <!-- Bootstrap Icons -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+        rel="stylesheet"
+    >
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="auth-locked">
+
+    <div class="app-container">
+
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+
+            <div class="brand">
+                <div class="brand-icon">
+                    <i class="bi bi-mortarboard-fill"></i>
+                </div>
+
+                <div class="brand-text">
+                    <h5>EduManage</h5>
+                    <span>School Administration</span>
+                </div>
+            </div>
+
+            <div class="sidebar-label">MAIN MENU</div>
+
+            <nav class="sidebar-nav">
+
+                <a href="#" class="nav-link active" data-page="dashboard">
+                    <i class="bi bi-grid-1x2-fill"></i>
+                    <span>Dashboard</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="students">
+                    <i class="bi bi-people-fill"></i>
+                    <span>Students</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="teachers">
+                    <i class="bi bi-person-workspace"></i>
+                    <span>Teachers</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="attendance">
+                    <i class="bi bi-calendar-check"></i>
+                    <span>Attendance</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="homework">
+                    <i class="bi bi-journal-check"></i>
+                    <span>Homework</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="admissions">
+                    <i class="bi bi-person-plus-fill"></i>
+                    <span>Admissions</span>
+                </a>
+
+                <div class="sidebar-label">MANAGEMENT</div>
+
+                <a href="#" class="nav-link" data-page="fees">
+                    <i class="bi bi-wallet2"></i>
+                    <span>Fee Management</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="complaints">
+                    <i class="bi bi-chat-square-text"></i>
+                    <span>Complaints</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="fines">
+                    <i class="bi bi-receipt"></i>
+                    <span>Fines & Challans</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="books">
+                    <i class="bi bi-book-half"></i>
+                    <span>Books & Syllabus</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="reports">
+                    <i class="bi bi-bar-chart-line"></i>
+                    <span>Reports</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="inquiries" data-premium="lock">
+                    <i class="bi bi-inbox-fill"></i>
+                    <span>Inquiry Inbox</span>
+                    <span class="pro-badge" hidden>PRO 🔒</span>
+                </a>
+
+                <a href="#" class="nav-link" data-page="ai-assistant" data-premium="lock">
+                    <i class="bi bi-stars"></i>
+                    <span>AI Assistant</span>
+                    <span class="pro-badge" hidden>PRO 🔒</span>
+                </a>
+
+            </nav>
+
+            <div class="sidebar-bottom">
+                <a href="#" class="nav-link" data-page="settings">
+                    <i class="bi bi-gear"></i>
+                    <span>Settings</span>
+                </a>
+
+                <div class="school-profile">
+                    <div class="profile-avatar">AD</div>
+                    <div>
+                        <strong>Administrator</strong>
+                        <small>School Admin</small>
+                    </div>
+                    <i class="bi bi-three-dots"></i>
+                </div>
+            </div>
+
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+
+            <!-- Top Header -->
+            <header class="topbar">
+
+                <div class="topbar-left">
+                    <button class="menu-toggle" id="menuToggle">
+                        <i class="bi bi-list"></i>
+                    </button>
+
+                    <div>
+                        <h5 id="pageTitle">Dashboard Overview</h5>
+                        <small id="pageSubtitle">Welcome back, Administrator!</small>
+                    </div>
+                </div>
+
+                <div class="topbar-right">
+
+                    <div class="date-display">
+                        <i class="bi bi-calendar3"></i>
+                        <span id="currentDate"></span>
+                    </div>
+
+                    <button class="notification-btn">
+                        <i class="bi bi-bell"></i>
+                        <span class="notification-dot"></span>
+                    </button>
+
+                    <div class="top-profile">
+                        <div class="profile-avatar">AD</div>
+                    </div>
+
+                </div>
+
+            </header>
+
+            <!-- Dynamic Page Content -->
+            <section class="page-content" id="pageContent">
+
+                <div class="welcome-section">
+                    <div>
+                        <h2>Good Morning, Administrator! 👋</h2>
+                        <p>Here's what's happening at your school today.</p>
+                    </div>
+
+                    <button class="primary-btn">
+                        <i class="bi bi-download"></i>
+                        Download Report
+                    </button>
+                </div>
+
+                <!-- Statistics Cards -->
+                <div class="stats-grid">
+
+                    <div class="stat-card">
+                        <div class="stat-icon blue">
+                            <i class="bi bi-people-fill"></i>
+                        </div>
+                        <div>
+                            <span>Total Students</span>
+                            <h3>1,248</h3>
+                            <small class="positive">+8.2% this month</small>
+                        </div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-icon green">
+                            <i class="bi bi-person-check-fill"></i>
+                        </div>
+                        <div>
+                            <span>Present Today</span>
+                            <h3>1,186</h3>
+                            <small class="positive">95% attendance</small>
+                        </div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-icon orange">
+                            <i class="bi bi-person-workspace"></i>
+                        </div>
+                        <div>
+                            <span>Total Teachers</span>
+                            <h3>64</h3>
+                            <small>Across all classes</small>
+                        </div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-icon red">
+                            <i class="bi bi-wallet2"></i>
+                        </div>
+                        <div>
+                            <span>Pending Fees</span>
+                            <h3>Rs. 85,400</h3>
+                            <small class="negative">Needs attention</small>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Dashboard Sections -->
+                <div class="dashboard-grid">
+
+                    <div class="content-card">
+                        <div class="card-heading">
+                            <div>
+                                <h5>Attendance Overview</h5>
+                                <p>Today's student attendance</p>
+                            </div>
+                            <span class="card-badge">Today</span>
+                        </div>
+
+                        <div class="attendance-summary">
+                            <div class="attendance-circle">
+                                <strong>95%</strong>
+                                <span>Present</span>
+                            </div>
+
+                            <div class="attendance-details">
+                                <div>
+                                    <span class="legend green-dot"></span>
+                                    Present
+                                    <strong>1,186</strong>
+                                </div>
+
+                                <div>
+                                    <span class="legend orange-dot"></span>
+                                    Absent
+                                    <strong>62</strong>
+                                </div>
+
+                                <div>
+                                    <span class="legend blue-dot"></span>
+                                    Total
+                                    <strong>1,248</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="content-card">
+                        <div class="card-heading">
+                            <div>
+                                <h5>Admission Inquiries</h5>
+                                <p>Recent admission requests</p>
+                            </div>
+
+                            <span class="card-badge">This Week</span>
+                        </div>
+
+                        <div class="inquiry-number">
+                            <h2>28</h2>
+                            <span>New inquiries received</span>
+                        </div>
+
+                        <div class="progress mt-3">
+                            <div class="progress-bar" style="width:70%"></div>
+                        </div>
+
+                        <small class="text-secondary">20 inquiries contacted</small>
+                    </div>
+
+                </div>
+
+                <!-- Recent Activity -->
+                <div class="content-card activity-card">
+
+                    <div class="card-heading">
+                        <div>
+                            <h5>Recent Activities</h5>
+                            <p>Latest school updates</p>
+                        </div>
+
+                        <a href="#">View All</a>
+                    </div>
+
+                    <div class="activity-item">
+                        <div class="activity-icon blue">
+                            <i class="bi bi-person-plus"></i>
+                        </div>
+                        <div>
+                            <strong>New Admission Inquiry</strong>
+                            <p>New student inquiry received.</p>
+                        </div>
+                        <span>10 min ago</span>
+                    </div>
+
+                    <div class="activity-item">
+                        <div class="activity-icon green">
+                            <i class="bi bi-cash-stack"></i>
+                        </div>
+                        <div>
+                            <strong>Fee Payment Received</strong>
+                            <p>Monthly fee payment recorded.</p>
+                        </div>
+                        <span>35 min ago</span>
+                    </div>
+
+                    <div class="activity-item">
+                        <div class="activity-icon orange">
+                            <i class="bi bi-chat-left-text"></i>
+                        </div>
+                        <div>
+                            <strong>New Parent Complaint</strong>
+                            <p>A new complaint requires review.</p>
+                        </div>
+                        <span>1 hour ago</span>
+                    </div>
+
+                </div>
+
+            </section>
+
+            <footer class="footer">
+                © 2026 EduManage School Management System.
+                <span>Powered by OptiSignals</span>
+            </footer>
+
+        </main>
+
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Custom JavaScript -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="attendance.js"></script>
+<script src="fees.js"></script>
+<script src="complaints.js"></script>
+<script src="reports.js"></script>
+<script src="admissions.js"></script>
+<script src="books.js"></script>
+<script src="settings.js"></script>
+<script src="roles.js"></script>
+<script src="student-profile.js"></script>
+<script src="auth.js"></script>
+<script src="teachers.js"></script>
+<script src="homework.js"></script>
+<script src="fines.js"></script>
+<script src="inquiries.js"></script>
+<script src="ai-assistant.js"></script>
+<script src="pro-lock.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

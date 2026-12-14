@@ -1,0 +1,1396 @@
+
+// Fee Management page module — Step 18
+// Role scope + ReminderRules wiring + manual number retry.
+
+(function () {
+
+    window.Pages = window.Pages || {};
+
+    function esc(text) {
+        const d = document.createElement("div");
+        d.textContent = text == null ? "" : String(text);
+        return d.innerHTML;
+    }
+
+    // ---------- Monthly Fee ----------
+
+    function monthlyFee(cls) {
+
+        if (cls === "Nursery" || cls === "Prep") {
+            return 1500;
+        }
+
+        const n = Number(String(cls).split("-")[0]);
+
+        if (n <= 5) return 2000;
+
+        if (n <= 8) return 2500;
+
+        return 3000;
+    }
+
+    window.monthlyFee = monthlyFee;
+
+    function rs(amount) {
+        return "Rs. " + Number(amount || 0).toLocaleString("en-PK");
+    }
+
+    function nowText() {
+        return new Date().toLocaleString(
+            "en-PK",
+            {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit"
+            }
+        );
+    }
+
+    function validPhone(phone) {
+        return /^03\d{2}-?\d{7}$/.test(
+            String(phone || "").trim()
+        );
+    }
+
+    // ---------- Role Helpers ----------
+
+    function scope() {
+        return window.RoleScope || null;
+    }
+
+    function isParent() {
+        return !!(
+            scope() &&
+            scope().isParent()
+        );
+    }
+
+    function canManage() {
+        return !scope() || scope().canManageFees();
+    }
+
+    function visibleStudents(all) {
+        return scope()
+            ? scope().filterStudents(all)
+            : all.slice();
+    }
+
+    // ---------- Reminder Rule IDs ----------
+
+    const stepIds = {
+        pre: 1,
+        due: 2,
+        late: 3
+    };
+
+    // Fallback rules agar Settings load na hui ho.
+
+    const fallbackSteps = {
+
+        pre: {
+            day: 30,
+            title: "Pre-due Reminder",
+            label: "30 tareekh (pre-due)",
+
+            text: s =>
+                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki is mahine ki fee ${rs(monthlyFee(s.cls))} kal (1 tareekh) due hai. Barah-e-meharbani waqt par ada kar dein. Shukriya.`
+        },
+
+        due: {
+            day: 1,
+            title: "Due Date Reminder",
+            label: "1 tareekh (due date)",
+
+            text: s =>
+                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki fee ${rs(monthlyFee(s.cls))} ki aaj due date hai. Barah-e-meharbani aaj ada kar dein. Shukriya.`
+        },
+
+        late: {
+            day: 5,
+            title: "Late Follow-up",
+            label: "5 tareekh (late)",
+
+            text: s =>
+                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki fee ${rs(monthlyFee(s.cls))} abhi tak jama nahi hui aur due date guzar chuki hai. Barah-e-meharbani jald ada karein. Shukriya.`
+        },
+
+        manual: {
+            day: "",
+            title: "Manual Reminder",
+            label: "Manual reminder",
+
+            text: s =>
+                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki fee ${rs(monthlyFee(s.cls))} abhi tak jama nahi hui. Barah-e-meharbani jald ada kar dein. Shukriya.`
+        }
+
+    };
+
+    // ---------- Reminder Logs ----------
+
+    const reminderLog = [];
+
+    const lastReminder = {};
+
+    let logId = 1;
+
+    let lastNotice = "";
+
+    // ---------- Read Settings Rules ----------
+
+    function reminderRule(key) {
+
+        const id = stepIds[key];
+
+        if (
+            !id ||
+            !Array.isArray(window.ReminderRules)
+        ) {
+            return null;
+        }
+
+        return window.ReminderRules.find(
+            r => Number(r.id) === id
+        ) || null;
+    }
+
+    function stepMeta(key) {
+
+        const base = fallbackSteps[key];
+
+        const rule = reminderRule(key);
+
+        return {
+
+            day: rule ? rule.day : base.day,
+
+            title:
+                rule && rule.label
+                    ? rule.label
+                    : base.title,
+
+            label:
+                rule && rule.label
+                    ? rule.label
+                    : base.label,
+
+            enabled:
+                !rule || rule.enabled !== false,
+
+            rule: rule
+
+        };
+    }
+
+    // ---------- Reminder Message ----------
+
+    function reminderMessage(student, key) {
+
+        const base =
+            fallbackSteps[key] || fallbackSteps.manual;
+
+        const rule =
+            key === "manual"
+                ? null
+                : reminderRule(key);
+
+        if (rule && rule.msg) {
+
+            const replacements = {
+
+                student: student.name || "",
+
+                father: student.father || "",
+
+                amount: monthlyFee(student.cls)
+                    .toLocaleString("en-PK"),
+
+                class: student.cls || ""
+
+            };
+
+            return String(rule.msg).replace(
+                /\{(student|father|amount|class)\}/gi,
+
+                function (_, token) {
+
+                    return replacements[
+                        token.toLowerCase()
+                    ] == null
+                        ? ""
+                        : String(
+                            replacements[token.toLowerCase()]
+                        );
+
+                }
+            );
+        }
+
+        return base.text(student);
+    }
+
+    // ==================================================
+    // PAGE HTML
+    // ==================================================
+
+    function html() {
+
+        const scheduleCards = [
+            "pre",
+            "due",
+            "late"
+        ].map(function (key) {
+
+            const st = stepMeta(key);
+
+            return `
+            <div class="sched-card ${
+                st.enabled ? "" : "sched-card-disabled"
+            }">
+
+                <div class="sched-day">
+                    ${esc(st.day)}
+                    <small>tareekh</small>
+                </div>
+
+                <div class="sched-body">
+
+                    <strong>
+                        ${esc(st.title)}
+                    </strong>
+
+                    <p>
+                        ${
+                            key === "late"
+                                ? "Late follow-up reminder"
+                                : key === "pre"
+                                    ? "Pre-due reminder"
+                                    : "Due-date reminder"
+                        }
+                    </p>
+
+                    <button
+                        class="outline-btn small-btn"
+                        data-step="${key}"
+                        ${
+                            (!st.enabled || !canManage())
+                                ? "disabled"
+                                : ""
+                        }
+                    >
+                        <i class="bi bi-play-fill"></i>
+                        Preview / Run
+                    </button>
+
+                    ${
+                        st.rule && st.rule.enabled === false
+                            ? `<small class="sub-text">Disabled in Settings</small>`
+                            : ""
+                    }
+
+                </div>
+
+            </div>
+            `;
+
+        }).join("");
+
+        return `
+
+        <div class="att-summary">
+
+            <div class="stat-card">
+
+                <div class="stat-icon green">
+                    <i class="bi bi-cash-stack"></i>
+                </div>
+
+                <div>
+                    <span>Collected</span>
+                    <h3 id="feeCollected">Rs. 0</h3>
+                    <small class="positive" id="feeRate"></small>
+                </div>
+
+            </div>
+
+            <div class="stat-card">
+
+                <div class="stat-icon red">
+                    <i class="bi bi-wallet2"></i>
+                </div>
+
+                <div>
+                    <span>Pending</span>
+                    <h3 id="feePending">Rs. 0</h3>
+                    <small class="negative" id="feePendingCount"></small>
+                </div>
+
+            </div>
+
+            <div class="stat-card">
+
+                <div class="stat-icon blue">
+                    <i class="bi bi-receipt"></i>
+                </div>
+
+                <div>
+                    <span>Total Expected</span>
+                    <h3 id="feeTotal">Rs. 0</h3>
+                    <small>Due date: har mahine ki 1 tareekh</small>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="content-card rate-card">
+
+            <div class="card-heading mb-2">
+
+                <div>
+                    <h5>Collection Progress</h5>
+                    <p>Is view mein visible students ki fee collection</p>
+                </div>
+
+            </div>
+
+            <div class="progress">
+                <div
+                    class="progress-bar"
+                    id="feeBar"
+                    style="width:0%"
+                ></div>
+            </div>
+
+        </div>
+
+        ${
+            !isParent()
+
+                ? `
+
+                <div class="content-card rate-card">
+
+                    <div class="card-heading mb-3">
+
+                        <div>
+                            <h5>Auto Reminder Schedule</h5>
+
+                            <p>
+                                Schedule, label aur message
+                                Settings → Reminder Rules se load hote hain.
+                                Yahan sirf preview hai.
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="sched-grid">
+                        ${scheduleCards}
+                    </div>
+
+                </div>
+
+                `
+
+                : `
+
+                <div class="role-scope-note">
+
+                    <i class="bi bi-shield-lock"></i>
+
+                    Parent / Student view:
+                    sirf linked child ka fee record.
+                    Payment aur reminder actions disabled hain.
+
+                </div>
+
+                `
+        }
+
+        <div class="page-toolbar">
+
+            <div class="search-box">
+
+                <i class="bi bi-search"></i>
+
+                <input
+                    type="text"
+                    id="feeSearch"
+                    placeholder="Search student ya father name..."
+                >
+
+            </div>
+
+            <select
+                class="form-select filter-select"
+                id="feeFilter"
+            >
+
+                <option value="">All Status</option>
+                <option value="Pending">Pending</option>
+                <option value="Paid">Paid</option>
+
+            </select>
+
+        </div>
+
+        <div class="content-card table-card">
+
+            <div class="card-heading">
+
+                <div>
+                    <h5>Fee Records</h5>
+                    <p id="feeCount"></p>
+                </div>
+
+            </div>
+
+            <div class="table-responsive">
+
+                <table class="table align-middle data-table">
+
+                    <thead>
+
+                        <tr>
+                            <th>Student</th>
+                            <th>Class</th>
+                            <th>Monthly Fee</th>
+                            <th>Due Date</th>
+                            <th>Status</th>
+                            <th>Last Reminder</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="feeRows"></tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+        <div id="feeNotifyPanel"></div>
+
+        <div class="content-card table-card mt-4">
+
+            <div class="card-heading">
+
+                <div>
+                    <h5>Reminder Preview Log</h5>
+
+                    <p>
+                        Failed number ko neeche manually edit karke
+                        Validate / Retry karein.
+                        Abhi koi real WhatsApp message send nahi hota.
+                    </p>
+                </div>
+
+            </div>
+
+            <div class="table-responsive">
+
+                <table class="table align-middle data-table">
+
+                    <thead>
+
+                        <tr>
+                            <th>Time</th>
+                            <th>Parent / Number</th>
+                            <th>Student</th>
+                            <th>Step</th>
+                            <th>Status</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="feeLogRows"></tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+        `;
+    }
+
+    // ==================================================
+    // PAGE LOGIC
+    // ==================================================
+
+    function init() {
+
+        const allStudents = window.getStudents();
+
+        const students = visibleStudents(allStudents);
+
+        const searchEl =
+            document.getElementById("feeSearch");
+
+        const filterEl =
+            document.getElementById("feeFilter");
+
+        const panel =
+            document.getElementById("feeNotifyPanel");
+
+        // ---------- Summary ----------
+
+        function updateSummary() {
+
+            let collected = 0;
+
+            let pending = 0;
+
+            let pendingCount = 0;
+
+            students.forEach(function (s) {
+
+                const amount = monthlyFee(s.cls);
+
+                if (s.fee === "Paid") {
+
+                    collected += amount;
+
+                } else {
+
+                    pending += amount;
+
+                    pendingCount++;
+                }
+
+            });
+
+            const total = collected + pending;
+
+            const rate = total
+                ? Math.round((collected / total) * 100)
+                : 0;
+
+            document.getElementById("feeCollected")
+                .textContent = rs(collected);
+
+            document.getElementById("feePending")
+                .textContent = rs(pending);
+
+            document.getElementById("feeTotal")
+                .textContent = rs(total);
+
+            document.getElementById("feeRate")
+                .textContent = rate + "% collected";
+
+            document.getElementById("feePendingCount")
+                .textContent = pendingCount + " students pending";
+
+            document.getElementById("feeBar")
+                .style.width = rate + "%";
+        }
+
+        // ---------- Fee Rows ----------
+
+        function renderRows() {
+
+            const q = searchEl.value.toLowerCase().trim();
+
+            const status = filterEl.value;
+
+            const list = students.filter(function (s) {
+
+                const matchText =
+                    !q ||
+                    s.name.toLowerCase().includes(q) ||
+                    s.father.toLowerCase().includes(q);
+
+                return (
+                    matchText &&
+                    (!status || s.fee === status)
+                );
+
+            });
+
+            document.getElementById("feeCount")
+                .textContent =
+                    list.length + " of " +
+                    students.length +
+                    " students";
+
+            const tbody =
+                document.getElementById("feeRows");
+
+            if (!list.length) {
+
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="7" class="empty-state">
+                            No fee records linked to this account.
+                        </td>
+                    </tr>
+                `;
+
+            } else {
+
+                tbody.innerHTML = list.map(function (s) {
+
+                    const initials = s.name
+                        .split(" ")
+                        .map(w => w[0])
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase();
+
+                    const isPaid = s.fee === "Paid";
+
+                    const action = !canManage()
+
+                        ? `
+                            <span class="text-muted small">
+                                Read only
+                            </span>
+                        `
+
+                        : (
+
+                            isPaid
+
+                                ? `
+                                    <span class="text-muted small">
+                                        Received
+                                    </span>
+                                `
+
+                                : `
+                                    <button
+                                        class="outline-btn small-btn"
+                                        data-remind="${s.id}"
+                                    >
+                                        <i class="bi bi-whatsapp"></i>
+                                        Preview Reminder
+                                    </button>
+
+                                    <button
+                                        class="primary-btn small-btn"
+                                        data-pay="${s.id}"
+                                    >
+                                        <i class="bi bi-check2"></i>
+                                        Mark Paid
+                                    </button>
+                                `
+                        );
+
+                    const last = lastReminder[s.id]
+
+                        ? `
+                            <span class="sub-text">
+                                ${esc(lastReminder[s.id])}
+                            </span>
+                        `
+
+                        : `
+                            <span class="text-muted small">
+                                &mdash;
+                            </span>
+                        `;
+
+                    return `
+
+                    <tr>
+
+                        <td>
+
+                            <div class="d-flex align-items-center gap-2">
+
+                                <div class="profile-avatar small-avatar">
+                                    ${esc(initials)}
+                                </div>
+
+                                <strong>${esc(s.name)}</strong>
+
+                            </div>
+
+                        </td>
+
+                        <td>${esc(s.cls)}</td>
+
+                        <td>${rs(monthlyFee(s.cls))}</td>
+
+                        <td>1st of month</td>
+
+                        <td>
+                            <span class="status-badge ${
+                                isPaid ? "paid" : "pending"
+                            }">
+                                ${esc(s.fee)}
+                            </span>
+                        </td>
+
+                        <td>${last}</td>
+
+                        <td class="text-end">
+                            ${action}
+                        </td>
+
+                    </tr>
+
+                    `;
+
+                }).join("");
+            }
+
+            updateSummary();
+        }
+
+        // ---------- Reminder Preview Log ----------
+
+        function renderLog() {
+
+            const tbody =
+                document.getElementById("feeLogRows");
+
+            let logs = reminderLog;
+
+            if (scope()) {
+
+                logs = scope().filterStudentRecords(
+
+                    logs,
+
+                    {
+                        studentId: "studentId",
+                        studentName: "student",
+                        className: "className"
+                    }
+
+                );
+            }
+
+            if (!logs.length) {
+
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="empty-state">
+                            Abhi koi reminder preview nahi bana.
+                        </td>
+                    </tr>
+                `;
+
+                return;
+            }
+
+            tbody.innerHTML = logs.slice(0, 15)
+                .map(function (l) {
+
+                    const ok = l.status === "Ready";
+
+                    const numberCell = isParent()
+
+                        ? `<span>${esc(l.phone)}</span>`
+
+                        : `
+
+                            <label
+                                class="wa-number-label"
+                                for="feePhone${l.id}"
+                            >
+                                WhatsApp number
+                            </label>
+
+                            <input
+                                type="tel"
+                                class="form-control wa-phone-input"
+                                id="feePhone${l.id}"
+                                data-fee-phone="${l.id}"
+                                value="${esc(l.phone)}"
+                                placeholder="03XX-XXXXXXX"
+                            >
+
+                        `;
+
+                    const retry = canManage()
+
+                        ? `
+                            <button
+                                class="outline-btn small-btn"
+                                data-retry="${l.id}"
+                            >
+                                <i class="bi bi-arrow-repeat"></i>
+                                Validate / Retry
+                            </button>
+                        `
+
+                        : `
+                            <span class="text-muted small">
+                                Read only
+                            </span>
+                        `;
+
+                    const note = ok
+
+                        ? `
+                            <div class="sub-text">
+                                Number valid — preview only, not sent.
+                            </div>
+                        `
+
+                        : `
+                            <div class="sub-text">
+                                Invalid number.
+                                Edit the number above and retry.
+                            </div>
+                        `;
+
+                    return `
+
+                    <tr>
+
+                        <td>${esc(l.time)}</td>
+
+                        <td>
+                            ${esc(l.parent)}
+                            <div>${numberCell}</div>
+                        </td>
+
+                        <td>${esc(l.student)}</td>
+
+                        <td>${esc(l.step)}</td>
+
+                        <td>
+
+                            <span class="status-badge ${
+                                ok ? "paid" : "pending"
+                            }">
+
+                                ${ok ? "Ready (Preview)" : "Failed"}
+
+                            </span>
+
+                            ${note}
+
+                        </td>
+
+                        <td class="text-end">
+                            ${retry}
+                        </td>
+
+                    </tr>
+
+                    `;
+
+                }).join("");
+        }
+
+        // ---------- Create Reminder Records ----------
+
+        function sendReminders(list, stepKey) {
+
+            const meta = stepKey === "manual"
+                ? fallbackSteps.manual
+                : stepMeta(stepKey);
+
+            let failed = 0;
+
+            list.forEach(function (s) {
+
+                const phone = String(s.phone || "").trim();
+
+                const ok = validPhone(phone);
+
+                if (!ok) failed++;
+
+                reminderLog.unshift({
+
+                    id: logId++,
+
+                    studentId: s.id,
+
+                    className: s.cls,
+
+                    time: nowText(),
+
+                    parent: s.father,
+
+                    phone: phone,
+
+                    student: s.name,
+
+                    step: meta.label,
+
+                    message: reminderMessage(s, stepKey),
+
+                    status: ok ? "Ready" : "Failed"
+
+                });
+
+                lastReminder[s.id] = meta.label;
+
+            });
+
+            if (reminderLog.length > 60) {
+                reminderLog.length = 60;
+            }
+
+            return failed;
+        }
+
+        // ---------- Preview Notice ----------
+
+        function showNotice(
+            list,
+            stepKey,
+            failed,
+            withAccountantAlert
+        ) {
+
+            const meta = stepKey === "manual"
+                ? fallbackSteps.manual
+                : stepMeta(stepKey);
+
+            if (!list.length) {
+
+                panel.innerHTML = `
+                    <div class="content-card notify-card">
+
+                        <div class="notify-head">
+                            <i class="bi bi-check-circle-fill"></i>
+                            <strong>
+                                Is scope mein koi target student nahi mila.
+                            </strong>
+                        </div>
+
+                    </div>
+                `;
+
+                return;
+            }
+
+            const total = list.reduce(
+                (sum, s) => sum + monthlyFee(s.cls),
+                0
+            );
+
+            const shown = list.slice(0, 3)
+                .map(function (s) {
+
+                    return `
+
+                    <div class="notify-item">
+
+                        <div class="notify-icon">
+                            <i class="bi bi-whatsapp"></i>
+                        </div>
+
+                        <div>
+
+                            <strong>${esc(s.father)}</strong>
+
+                            <small>${esc(s.phone)}</small>
+
+                            <p>
+                                ${esc(reminderMessage(s, stepKey))}
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    `;
+
+                }).join("");
+
+            const more = list.length > 3
+
+                ? `
+                    <p class="notify-note">
+                        ...aur ${list.length - 3}
+                        parent(s) ka preview log mein record hua.
+                    </p>
+                `
+
+                : "";
+
+            const failNote = failed
+
+                ? `
+                    <p class="notify-note wa-warning">
+                        ${failed} number(s) invalid.
+                        Reminder Log mein number edit karke
+                        Validate / Retry karein.
+                    </p>
+                `
+
+                : "";
+
+            const alert = withAccountantAlert
+
+                ? `
+                    <div class="accountant-alert">
+
+                        <i class="bi bi-bell-fill"></i>
+
+                        <div>
+
+                            <strong>Accountant Summary</strong>
+
+                            <p>
+                                ${list.length} preview(s).
+                                Total amount in scope: ${rs(total)}.
+                            </p>
+
+                        </div>
+
+                    </div>
+                `
+
+                : "";
+
+            panel.innerHTML = `
+
+            <div class="content-card notify-card">
+
+                <div class="notify-head">
+
+                    <i class="bi bi-whatsapp"></i>
+
+                    <strong>
+                        ${esc(meta.label)}:
+                        ${list.length}
+                        WhatsApp preview(s) ready / requiring validation.
+                    </strong>
+
+                </div>
+
+                <p class="notify-note">
+                    Number yahan master Student record se liya gaya hai.
+                    Manual correction Reminder Preview Log mein kar sakte hain.
+                    Koi actual WhatsApp message send nahi hua.
+                </p>
+
+                ${shown}
+
+                ${more}
+
+                ${failNote}
+
+                ${alert}
+
+            </div>
+
+            `;
+
+            panel.scrollIntoView({
+                behavior: "smooth"
+            });
+        }
+
+        // ---------- Search / Filter ----------
+
+        searchEl.addEventListener("input", renderRows);
+
+        filterEl.addEventListener("change", renderRows);
+
+        // ---------- Scheduled Reminder Buttons ----------
+
+        document.querySelectorAll("[data-step]")
+            .forEach(function (btn) {
+
+                btn.addEventListener("click", function () {
+
+                    if (!canManage()) return;
+
+                    const key = btn.dataset.step;
+
+                    const meta = stepMeta(key);
+
+                    if (!meta.enabled) return;
+
+                    // ReminderRules.onlyUnpaid is honoured.
+                    // Disabled rules never execute.
+
+                    const onlyUnpaid = meta.rule
+                        ? meta.rule.onlyUnpaid !== false
+                        : true;
+
+                    const targets = onlyUnpaid
+
+                        ? students.filter(
+                            s => s.fee === "Pending"
+                        )
+
+                        : students.slice();
+
+                    const failed = sendReminders(
+                        targets,
+                        key
+                    );
+
+                    showNotice(
+                        targets,
+                        key,
+                        failed,
+                        true
+                    );
+
+                    renderRows();
+
+                    renderLog();
+
+                    if (typeof window.logAudit === "function") {
+
+                        window.logAudit(
+                            "Fees",
+                            meta.label +
+                            " ka preview run kiya; " +
+                            targets.length +
+                            " record(s)"
+                        );
+                    }
+
+                });
+
+            });
+
+        // ---------- Fee Actions ----------
+
+        document.getElementById("feeRows")
+            .addEventListener("click", function (e) {
+
+                if (!canManage()) return;
+
+                const payBtn =
+                    e.target.closest("[data-pay]");
+
+                const remindBtn =
+                    e.target.closest("[data-remind]");
+
+                // Mark paid.
+
+                if (payBtn) {
+
+                    const s = students.find(
+                        x =>
+                            Number(x.id) ===
+                            Number(payBtn.dataset.pay)
+                    );
+
+                    if (s && s.fee !== "Paid") {
+
+                        s.fee = "Paid";
+
+                        if (typeof window.logAudit === "function") {
+
+                            window.logAudit(
+                                "Fees",
+                                s.name + " ki fee Paid mark ki"
+                            );
+                        }
+
+                        renderRows();
+                    }
+                }
+
+                // Manual reminder.
+
+                else if (remindBtn) {
+
+                    const s = students.find(
+                        x =>
+                            Number(x.id) ===
+                            Number(remindBtn.dataset.remind)
+                    );
+
+                    if (s && s.fee === "Pending") {
+
+                        const failed = sendReminders(
+                            [s],
+                            "manual"
+                        );
+
+                        showNotice(
+                            [s],
+                            "manual",
+                            failed,
+                            false
+                        );
+
+                        renderRows();
+
+                        renderLog();
+
+                        if (typeof window.logAudit === "function") {
+
+                            window.logAudit(
+                                "Fees",
+                                s.name +
+                                " ka manual fee reminder preview banaya"
+                            );
+                        }
+                    }
+                }
+
+            });
+
+        // ---------- Number Validation / Retry ----------
+
+        document.getElementById("feeLogRows")
+            .addEventListener("click", function (e) {
+
+                const btn =
+                    e.target.closest("[data-retry]");
+
+                if (!btn || !canManage()) return;
+
+                const entry = reminderLog.find(
+                    x =>
+                        Number(x.id) ===
+                        Number(btn.dataset.retry)
+                );
+
+                if (!entry) return;
+
+                const input = document.querySelector(
+                    `[data-fee-phone="${entry.id}"]`
+                );
+
+                entry.phone = input
+                    ? input.value.trim()
+                    : entry.phone;
+
+                entry.status = validPhone(entry.phone)
+                    ? "Ready"
+                    : "Failed";
+
+                entry.time = nowText();
+
+                if (typeof window.logAudit === "function") {
+
+                    window.logAudit(
+                        "Fees",
+                        "Reminder number " +
+                        (
+                            entry.status === "Ready"
+                                ? "validate"
+                                : "failed"
+                        ) +
+                        " ki — " +
+                        entry.student
+                    );
+                }
+
+                renderLog();
+
+            });
+
+        renderRows();
+
+        renderLog();
+
+        panel.innerHTML = lastNotice;
+    }
+
+    // ==================================================
+    // STUDENT PROFILE + REPORTS APIs
+    // ==================================================
+
+    window.getFeesForStudent = function (studentId) {
+
+        const student =
+            typeof window.getStudentById === "function"
+
+                ? window.getStudentById(studentId)
+
+                : (window.getStudents() || []).find(
+                    s =>
+                        Number(s.id) === Number(studentId)
+                );
+
+        if (!student) return null;
+
+        return {
+
+            studentId: student.id,
+
+            studentName: student.name,
+
+            className: student.cls,
+
+            amount: monthlyFee(student.cls),
+
+            status: student.fee,
+
+            lastReminder:
+                lastReminder[student.id] || "",
+
+            reminders: reminderLog.filter(
+                x =>
+                    Number(x.studentId) ===
+                    Number(student.id)
+            ).slice()
+
+        };
+    };
+
+    window.getFeeRecords = function (studentId) {
+
+        const rows = (
+            typeof window.getStudents === "function"
+                ? window.getStudents()
+                : []
+        ).map(s => ({
+
+            studentId: s.id,
+
+            studentName: s.name,
+
+            className: s.cls,
+
+            amount: monthlyFee(s.cls),
+
+            status: s.fee,
+
+            lastReminder:
+                lastReminder[s.id] || ""
+
+        }));
+
+        return studentId == null
+            ? rows
+            : rows.filter(
+                r =>
+                    Number(r.studentId) ===
+                    Number(studentId)
+            );
+    };
+
+    window.getFeeReminderLog = function (studentId) {
+
+        const visibleIds = new Set(
+
+            (
+                typeof window.getStudents === "function"
+                    ? window.getStudents()
+                    : []
+            ).map(s => Number(s.id))
+
+        );
+
+        const visible = reminderLog.filter(
+            x => visibleIds.has(Number(x.studentId))
+        );
+
+        return studentId == null
+            ? visible
+            : visible.filter(
+                x =>
+                    Number(x.studentId) ===
+                    Number(studentId)
+            );
+    };
+
+    window.Pages.fees = {
+        html: html,
+        init: init
+    };
+
+})();
