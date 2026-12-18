@@ -1,4 +1,4 @@
-// Settings module — Teacher Class + Subject Assignment
+// Settings module — Teacher Class + Subject Assignment + WhatsApp Alerts (n8n)
 // Compatible with RoleScope and Complaint Conversation modules.
 
 (function () {
@@ -97,6 +97,11 @@
     if (!window.AppConfig.currentUser) {
         window.AppConfig.currentUser = "Administrator";
     }
+    window.AppConfig.n8n = Object.assign({
+    enabled: true,
+    webhookUrl: "https://n8n.optisignals.com/webhook/school-events",
+    timeoutMs: 20000
+}, window.AppConfig.n8n || {});
 
     // ---------- Audit Log ----------
 
@@ -563,6 +568,14 @@
     let editingUserId = null;
     let editingAssignmentId = null;
 
+    // Yeh tabs sirf Administrator / Principal ko nazar aate hain.
+    const ADMIN_ONLY_TABS = ["assignments", "whatsapp"];
+
+    function canSeeTab(tabKey) {
+        return !ADMIN_ONLY_TABS.includes(tabKey) ||
+            ["Administrator", "Owner / Principal"].includes(currentRole());
+    }
+
     const TABS = [
 
         ["info", "bi-building", "School Info"],
@@ -572,6 +585,8 @@
         ["users", "bi-people", "Users & Roles"],
 
         ["assignments", "bi-person-workspace", "Teacher Assignments"],
+
+        ["whatsapp", "bi-whatsapp", "WhatsApp Alerts"],
 
         ["reminders", "bi-bell", "Reminder Rules"],
 
@@ -1570,12 +1585,7 @@
 
     function html() {
 
-        const tabs = TABS.filter(
-            tab =>
-                tab[0] !== "assignments" ||
-                ["Administrator", "Owner / Principal"]
-                    .includes(currentRole())
-        );
+        const tabs = TABS.filter(tab => canSeeTab(tab[0]));
 
         return `
 
@@ -2297,7 +2307,259 @@
 
         }
 
-        // ---------- TAB 5: REMINDER RULES ----------
+        // ---------- TAB 5: WHATSAPP ALERTS (n8n) ----------
+
+        function viewWhatsapp() {
+
+            const bridge = window.N8nBridge;
+
+            if (!bridge) {
+                body.innerHTML = `
+                    <div class="content-card">
+                        <h5>WhatsApp Alerts</h5>
+                        <p class="text-danger">
+                            n8n-bridge.js load nahi hui. index.html mein
+                            script tag check karein.
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            const attr = value => String(value == null ? "" : value)
+                .replace(/&/g, "&amp;")
+                .replace(/"/g, "&quot;")
+                .replace(/</g, "&lt;");
+
+            const cfg = bridge.getConfig();
+            const log = bridge.getLog().slice(0, 20);
+            const canEdit = isAdministrator();
+
+            const statusColor = {
+                sent: "#16a34a",
+                failed: "#dc2626",
+                pending: "#d97706",
+                skipped: "#6b7280"
+            };
+
+            body.innerHTML = `
+
+                <div class="content-card">
+
+                    <div class="card-heading">
+                        <div>
+                            <h5>n8n WhatsApp Connection</h5>
+                            <p>Absent, Fee, Homework, Fine aur Complaint alerts yahan se WhatsApp par jayenge.</p>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox"
+                                    id="waEnabled" ${cfg.enabled ? "checked" : ""}
+                                    ${canEdit ? "" : "disabled"}>
+                                <label class="form-check-label" for="waEnabled">
+                                    WhatsApp alerts enable karein
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label" for="waUrl">n8n Webhook URL (Production)</label>
+                            <input class="form-control" id="waUrl"
+                                placeholder="https://n8n.aapkadomain.com/webhook/xxxxxxxx"
+                                value="${attr(cfg.webhookUrl)}"
+                                ${canEdit ? "" : "disabled"}>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label" for="waSecret">Secret Token (optional)</label>
+                            <input type="password" class="form-control" id="waSecret"
+                                value="${attr(cfg.secret)}"
+                                autocomplete="new-password"
+                                ${canEdit ? "" : "disabled"}>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label" for="waTimeout">Timeout (seconds)</label>
+                            <input type="number" min="5" max="60" class="form-control"
+                                id="waTimeout"
+                                value="${Math.round((Number(cfg.timeoutMs) || 15000) / 1000)}"
+                                ${canEdit ? "" : "disabled"}>
+                        </div>
+
+                    </div>
+
+                    ${canEdit ? `
+                        <button class="primary-btn mt-3" id="waSave">
+                            <i class="bi bi-check-lg"></i> Save Connection
+                        </button>
+                    ` : `<p class="sub-text mt-3">Sirf Administrator yeh settings badal sakta hai.</p>`}
+
+                </div>
+
+                ${canEdit ? `
+                <div class="content-card mt-3">
+
+                    <div class="card-heading">
+                        <div>
+                            <h5>Test Message</h5>
+                            <p>Apne number par test bhej kar connection check karein.</p>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-6">
+                            <label class="form-label" for="waTestPhone">Test Phone</label>
+                            <input class="form-control" id="waTestPhone"
+                                placeholder="03XX-XXXXXXX">
+                        </div>
+                        <div class="col-md-6">
+                            <button class="primary-btn" id="waTest">
+                                <i class="bi bi-send"></i> Send Test
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+                ` : ""}
+
+                <div class="content-card table-card mt-3">
+
+                    <div class="card-heading">
+                        <div>
+                            <h5>Delivery Log</h5>
+                            <p>Aakhri ${log.length} alerts</p>
+                        </div>
+                        ${canEdit && log.length ? `
+                            <button class="icon-btn" id="waClearLog" title="Clear log">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        ` : ""}
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table align-middle data-table">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Event</th>
+                                    <th>Student</th>
+                                    <th>Phone</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${log.length ? log.map(row => `
+                                    <tr>
+                                        <td>${esc(formatTime(row.time))}</td>
+                                        <td>${esc(row.payload.event_type)}</td>
+                                        <td>${esc(row.payload.student_name || "—")}</td>
+                                        <td>${esc(row.payload.parent_phone || "—")}</td>
+                                        <td>
+                                            <strong style="color:${statusColor[row.status] || "#6b7280"}">
+                                                ${esc(row.status)}
+                                            </strong>
+                                            <div class="sub-text">${esc(row.message)}</div>
+                                        </td>
+                                        <td class="text-end">
+                                            ${row.status === "failed" && canEdit ? `
+                                                <button class="icon-btn" data-wa-retry="${row.id}" title="Retry">
+                                                    <i class="bi bi-arrow-repeat"></i>
+                                                </button>
+                                            ` : ""}
+                                        </td>
+                                    </tr>
+                                `).join("") : `
+                                    <tr>
+                                        <td colspan="6" class="empty-state">
+                                            Abhi tak koi alert nahi bheja gaya.
+                                        </td>
+                                    </tr>
+                                `}
+                            </tbody>
+                        </table>
+                    </div>
+
+                </div>
+
+            `;
+
+            const saveBtn = document.getElementById("waSave");
+
+            if (saveBtn) {
+                saveBtn.addEventListener("click", function () {
+
+                    if (!isAdministrator()) return;
+
+                    const url = document.getElementById("waUrl").value.trim();
+
+                    if (url && !/^https:\/\//i.test(url)) {
+                        noticeBox.innerHTML = noticeHTML(
+                            "URL theek nahi",
+                            "Webhook URL https:// se shuru hona chahiye."
+                        );
+                        return;
+                    }
+
+                    const ok = bridge.setConfig({
+                        enabled: document.getElementById("waEnabled").checked,
+                        webhookUrl: url,
+                        secret: document.getElementById("waSecret").value,
+                        timeoutMs: Math.min(60, Math.max(5,
+                            Number(document.getElementById("waTimeout").value) || 15
+                        )) * 1000
+                    });
+
+                    window.logAudit("Settings", "n8n WhatsApp connection updated");
+
+                    noticeBox.innerHTML = ok
+                        ? noticeHTML("Saved", "WhatsApp connection save ho gaya.")
+                        : noticeHTML("Save nahi hua", "Browser storage full hai.");
+                });
+            }
+
+            const testBtn = document.getElementById("waTest");
+
+            if (testBtn) {
+                testBtn.addEventListener("click", async function () {
+
+                    testBtn.disabled = true;
+
+                    await bridge.send(bridge.EVENTS.TEST, {
+                        student_name: "Test Student",
+                        parent_phone: document.getElementById("waTestPhone").value,
+                        class_name: "5-A",
+                        details: "Yeh EduManage ka test message hai."
+                    });
+
+                    viewWhatsapp();
+                });
+            }
+
+            body.querySelectorAll("[data-wa-retry]").forEach(button => {
+                button.addEventListener("click", async function () {
+                    button.disabled = true;
+                    await bridge.retry(button.dataset.waRetry);
+                    viewWhatsapp();
+                });
+            });
+
+            const clearBtn = document.getElementById("waClearLog");
+
+            if (clearBtn) {
+                clearBtn.addEventListener("click", function () {
+                    if (!confirm("Delivery log clear karein?")) return;
+                    bridge.clearLog();
+                    viewWhatsapp();
+                });
+            }
+        }
+
+        // ---------- TAB 6: REMINDER RULES ----------
 
         function viewReminders() {
 
@@ -2449,7 +2711,7 @@
 
         }
 
-        // ---------- TAB 6: AUDIT LOG ----------
+        // ---------- TAB 7: AUDIT LOG ----------
 
         function viewAudit() {
 
@@ -2588,6 +2850,8 @@
 
             assignments: viewAssignments,
 
+            whatsapp: viewWhatsapp,
+
             reminders: viewReminders,
 
             audit: viewAudit
@@ -2600,7 +2864,7 @@
 
             noticeBox.innerHTML = "";
 
-            if (!views[activeTab]) {
+            if (!views[activeTab] || !canSeeTab(activeTab)) {
                 activeTab = "info";
             }
 
@@ -2621,13 +2885,7 @@
 
                     if (!views[tab]) return;
 
-                    if (
-                        tab === "assignments" &&
-                        !["Administrator", "Owner / Principal"]
-                            .includes(currentRole())
-                    ) {
-                        return;
-                    }
+                    if (!canSeeTab(tab)) return;
 
                     activeTab = tab;
 
