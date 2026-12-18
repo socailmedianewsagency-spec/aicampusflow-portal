@@ -36,6 +36,17 @@
         return node.innerHTML;
     }
 
+    // Pakistan mobile ko Wapio/n8n international format mein convert karo.
+    function toWhatsAppPhone(phone) {
+        const digits = String(phone || "").replace(/\D/g, "");
+
+        if (/^03\d{9}$/.test(digits)) return "92" + digits.slice(1);
+        if (/^3\d{9}$/.test(digits)) return "92" + digits;
+        if (/^923\d{9}$/.test(digits)) return digits;
+
+        return "";
+    }
+
     function today() {
         const date = new Date();
 
@@ -326,6 +337,77 @@
                     ? window.getStudents()
                     : []
             );
+    }
+
+    // ---------- Real Homework WhatsApp Notifications ----------
+
+    function notifyHomeworkParents(record) {
+
+        if (!window.N8NBridge || typeof window.N8NBridge.send !== "function") {
+            console.error("[Homework WhatsApp] n8n bridge is not loaded.");
+            return;
+        }
+
+        const targetClass = normalizeClass(record.cls);
+        const targetSection = String(record.section || "").trim().toLowerCase();
+
+        const recipients = allMasterStudents().filter(function (student) {
+            const sameClass = normalizeClass(student.cls) === targetClass;
+            const studentSection = String(student.section || "").trim().toLowerCase();
+            const sameSection = !targetSection || !studentSection || targetSection === studentSection;
+            return sameClass && sameSection;
+        });
+
+        let sentRequests = 0;
+        let skippedNumbers = 0;
+
+        recipients.forEach(function (student) {
+            const parentPhone = toWhatsAppPhone(student.phone || student.parentPhone || student.parent_phone);
+
+            if (!parentPhone) {
+                skippedNumbers++;
+                return;
+            }
+
+            sentRequests++;
+
+            const classLabel = "Class " + record.cls +
+                (record.section ? " - " + record.section : "");
+
+            const details = [
+                "New homework has been assigned.",
+                "Topic: " + record.title,
+                record.details ? "Instructions: " + record.details : "",
+                "Subject: " + record.subject,
+                "Submission date: " + record.due,
+                "School: " + (window.AppConfig.schoolName || "School")
+            ].filter(Boolean).join("\n");
+
+            window.N8NBridge.send({
+                event_type: "homework_assigned",
+                student_name: student.name,
+                parent_phone: parentPhone,
+                class_name: classLabel,
+                subject: record.subject,
+                amount: null,
+                details: details
+            }).then(function (result) {
+                console.info("[Homework WhatsApp]", student.name, result);
+            }).catch(function (error) {
+                console.error("[Homework WhatsApp]", student.name, error);
+            });
+        });
+
+        console.info(
+            "[Homework WhatsApp] Parent alerts started:",
+            sentRequests,
+            "Skipped invalid/missing numbers:",
+            skippedNumbers
+        );
+
+        if (!recipients.length) {
+            console.warn("[Homework WhatsApp] Is class/section mein koi student recipient nahi mila.");
+        }
     }
 
     function seedDemoHomework() {
@@ -1539,6 +1621,9 @@
                     " homework assigned: " + record.title
                 );
             }
+
+            // Record save hone ke baad selected class/section ke parents ko alert bhejo.
+            notifyHomeworkParents(record);
 
             bootstrap.Modal.getOrCreateInstance(
                 document.getElementById("hwModal")

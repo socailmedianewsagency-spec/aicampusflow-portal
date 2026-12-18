@@ -1,4 +1,3 @@
-
 // Fines & Challans module — role-scoped and access-controlled.
 // Teacher: issue fines only for assigned classes.
 // Accountant: mark challans Paid.
@@ -232,6 +231,17 @@
             Number(amount || 0).toLocaleString("en-PK");
     }
 
+    // Pakistan mobile ko Wapio/n8n international format mein convert karo.
+    function toWhatsAppPhone(phone) {
+        const digits = String(phone || "").replace(/\D/g, "");
+
+        if (/^03\d{9}$/.test(digits)) return "92" + digits.slice(1);
+        if (/^3\d{9}$/.test(digits)) return "92" + digits;
+        if (/^923\d{9}$/.test(digits)) return digits;
+
+        return "";
+    }
+
     function audit(action) {
 
         if (typeof window.logAudit === "function") {
@@ -343,6 +353,35 @@
             "- " + (window.AppConfig.schoolName || "School")
 
         ].join("\n");
+    }
+
+    // ---------- Real WhatsApp Fine Notification ----------
+
+    function notifyFineIssued(record) {
+
+        const student = studentById(record.studentId);
+        const parentPhone = toWhatsAppPhone(
+            student && (student.phone || student.parentPhone || student.parent_phone)
+        );
+
+        if (!window.N8NBridge || typeof window.N8NBridge.send !== "function") {
+            console.error("[Fine WhatsApp] n8n bridge is not loaded.");
+            return;
+        }
+
+        window.N8NBridge.send({
+            event_type: "fine_issued",
+            student_name: record.name,
+            parent_phone: parentPhone,
+            class_name: String(record.cls || ""),
+            subject: record.reason || "Fine Issued",
+            amount: Number(record.amount) || 0,
+            details: messageText(record)
+        }).then(function (result) {
+            console.info("[Fine WhatsApp]", record.name, result);
+        }).catch(function (error) {
+            console.error("[Fine WhatsApp]", record.name, error);
+        });
     }
 
     // ==================================================
@@ -1096,6 +1135,9 @@
                 record.reason +
                 ")"
             );
+
+            // Challan successfully save hone ke baad parent ko real WhatsApp alert.
+            notifyFineIssued(record);
 
             bootstrap.Modal.getOrCreateInstance(
                 document.getElementById("fnModal")

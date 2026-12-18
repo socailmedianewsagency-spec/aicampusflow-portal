@@ -143,9 +143,18 @@
     // ---------- Phone Validation ----------
 
     function validPhone(phone) {
-        return /^03\d{2}-?\d{7}$/.test(
-            String(phone || "").trim()
-        );
+        return Boolean(toWhatsAppPhone(phone));
+    }
+
+    // Pakistan mobile ko Wapio/n8n international format mein convert karo.
+    function toWhatsAppPhone(phone) {
+        const digits = String(phone || "").replace(/\D/g, "");
+
+        if (/^03\d{9}$/.test(digits)) return "92" + digits.slice(1);
+        if (/^3\d{9}$/.test(digits)) return "92" + digits;
+        if (/^923\d{9}$/.test(digits)) return digits;
+
+        return "";
     }
 
     // ==================================================
@@ -555,7 +564,7 @@
             updateCounts();
         }
 
-        // ---------- WhatsApp Preview Log ----------
+        // ---------- WhatsApp Alert Log ----------
 
         function renderAlertLog() {
 
@@ -587,7 +596,9 @@
                 .slice(0, 20)
                 .map(function (a) {
 
-                    const ok = a.status === "Ready";
+                    const accepted = a.status === "accepted_by_n8n";
+                    const sending = a.status === "Sending";
+                    const ok = accepted;
 
                     const numberControl = canEdit()
 
@@ -597,7 +608,7 @@
                                 class="wa-number-label"
                                 for="attPhone${a.id}"
                             >
-                                WhatsApp number (manual edit allowed)
+                                Parent WhatsApp number (edit allowed)
                             </label>
 
                             <div class="wa-number-controls">
@@ -617,7 +628,7 @@
                                     data-att-retry="${a.id}"
                                 >
                                     <i class="bi bi-arrow-repeat"></i>
-                                    Validate / Retry
+                                    Send / Retry
                                 </button>
 
                             </div>
@@ -651,9 +662,13 @@
                             }">
 
                                 ${
-                                    ok
-                                        ? "Ready (Preview only)"
-                                        : "Failed — number check required"
+                                    accepted
+                                        ? "Accepted by n8n"
+                                        : sending
+                                            ? "Sending..."
+                                            : a.status === "Failed"
+                                                ? "Failed — retry required"
+                                                : "Not sent — check number"
                                 }
 
                             </span>
@@ -677,7 +692,7 @@
                     <i class="bi bi-whatsapp"></i>
 
                     <strong>
-                        Attendance WhatsApp Preview —
+                        Attendance WhatsApp Alerts —
                         ${visibleAlerts.length} record(s)
                     </strong>
 
@@ -687,12 +702,12 @@
 
                     ${
                         canEdit()
-                            ? "Number ko isi preview mein edit karke Validate / Retry karein."
-                            : "Linked child ke attendance preview records — read only."
+                            ? "Number edit karke Send / Retry karein."
+                            : "Linked child ke attendance alert records — read only."
                     }
 
-                    “Ready” ka matlab number valid hai;
-                    message abhi send nahi hua.
+                    Accepted by n8n ka matlab workflow ne request accept ki hai.
+                    WhatsApp ki final delivery receipt Wapio callback se verify hoti hai.
 
                 </p>
 
@@ -701,6 +716,58 @@
             </div>
 
             `;
+        }
+
+        // ---------- Send Real Attendance WhatsApp Alert ----------
+
+        function sendAttendanceAlert(alert) {
+
+            if (!alert || alert.status === "Sending" ||
+                alert.status === "accepted_by_n8n") {
+                return;
+            }
+
+            const parentPhone = toWhatsAppPhone(alert.phone);
+
+            if (!parentPhone) {
+                alert.status = "Failed";
+                alert.deliveryMessage = "Valid Pakistani mobile number required.";
+                renderAlertLog();
+                return;
+            }
+
+            if (!window.N8NBridge || typeof window.N8NBridge.send !== "function") {
+                alert.status = "Failed";
+                alert.deliveryMessage = "n8n bridge is not loaded.";
+                renderAlertLog();
+                return;
+            }
+
+            alert.status = "Sending";
+            alert.deliveryMessage = "Request bheji ja rahi hai...";
+            renderAlertLog();
+
+            window.N8NBridge.send({
+                event_type: "absent_student",
+                student_name: alert.student,
+                parent_phone: parentPhone,
+                class_name: alert.className || "",
+                subject: "Attendance Alert",
+                amount: null,
+                details: alert.message
+            }).then(function (result) {
+                alert.status = result && result.ok
+                    ? "accepted_by_n8n"
+                    : "Failed";
+                alert.deliveryMessage = result && result.message
+                    ? result.message
+                    : "n8n request failed.";
+                renderAlertLog();
+            }).catch(function (error) {
+                alert.status = "Failed";
+                alert.deliveryMessage = error.message || "WhatsApp request failed.";
+                renderAlertLog();
+            });
         }
 
         // ---------- Class Filter ----------
@@ -793,7 +860,18 @@
 
                 });
 
-                persistAttendance();
+                if (!persistAttendance()) {
+                    const errorPanel = document.getElementById("notifyPanel");
+                    if (errorPanel) errorPanel.innerHTML = `
+                        <div class="content-card notify-card">
+                            <div class="notify-head">
+                                <i class="bi bi-exclamation-triangle-fill"></i>
+                                <strong>Attendance save nahi ho saki. WhatsApp alerts send nahi kiye gaye.</strong>
+                            </div>
+                        </div>
+                    `;
+                    return;
+                }
 
                 const absent = current.filter(
                     s => records[s.id] === "Absent"
@@ -815,7 +893,7 @@
                                 <strong>
                                     Attendance saved.
                                     Koi student absent nahi,
-                                    kisi parent ka WhatsApp preview nahi bana.
+                                    kisi parent ko absent alert send nahi hua.
                                 </strong>
 
                             </div>
@@ -846,34 +924,42 @@
                     }
                 );
 
+                const dateKey = new Date().toISOString().slice(0, 10);
+
                 absent.forEach(function (s) {
 
                     const message =
                         `Assalam o Alaikum, aap ke bachay ${s.name} (Class ${s.cls}) aaj ${date} ko school mein ghair hazir hain.`;
 
-                    const alert = {
+                    // Same student/date par Save button dobara dabne se
+                    // duplicate WhatsApp request na bhejein.
+                    let alert = attendanceAlerts.find(item =>
+                        Number(item.studentId) === Number(s.id) &&
+                        item.dateKey === dateKey
+                    );
 
-                        id: alertId++,
+                    if (!alert) {
+                        alert = {
+                            id: alertId++,
+                            studentId: s.id,
+                            parent: s.father || s.parent || "Parent",
+                            student: s.name,
+                            className: String(s.cls || ""),
+                            phone: s.phone || s.parentPhone || "",
+                            message: message,
+                            date: date,
+                            dateKey: dateKey,
+                            status: "Ready"
+                        };
 
-                        studentId: s.id,
+                        attendanceAlerts.unshift(alert);
+                    } else {
+                        alert.phone = s.phone || s.parentPhone || alert.phone;
+                        alert.message = message;
+                        alert.className = String(s.cls || alert.className || "");
+                    }
 
-                        parent: s.father,
-
-                        student: s.name,
-
-                        phone: s.phone || "",
-
-                        message: message,
-
-                        date: date,
-
-                        status: validPhone(s.phone)
-                            ? "Ready"
-                            : "Failed"
-
-                    };
-
-                    attendanceAlerts.unshift(alert);
+                    sendAttendanceAlert(alert);
 
                 });
 
@@ -887,7 +973,7 @@
                         "Attendance",
                         "Class attendance save ki; " +
                         absent.length +
-                        " absent WhatsApp preview(s) banaye"
+                        " absent WhatsApp alert request(s) process ki"
                     );
                 }
 
@@ -933,15 +1019,21 @@
                     ? "Ready"
                     : "Failed";
 
+                if (entry.status === "Ready") {
+                    sendAttendanceAlert(entry);
+                } else {
+                    renderAlertLog();
+                }
+
                 if (typeof window.logAudit === "function") {
 
                     window.logAudit(
                         "Attendance",
-                        "WhatsApp preview number " +
+                        "WhatsApp number " +
                         (
-                            entry.status === "Ready"
-                                ? "validate"
-                                : "failed"
+                            entry.status === "Sending"
+                                ? "retry request bheji"
+                                : "invalid"
                         ) +
                         " ki — " +
                         entry.student

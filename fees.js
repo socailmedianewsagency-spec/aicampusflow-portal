@@ -1,4 +1,3 @@
-
 // Fee Management page module — Step 18
 // Role scope + ReminderRules wiring + manual number retry.
 
@@ -48,9 +47,18 @@
     }
 
     function validPhone(phone) {
-        return /^03\d{2}-?\d{7}$/.test(
-            String(phone || "").trim()
-        );
+        return Boolean(toWhatsAppPhone(phone));
+    }
+
+    // Pakistan mobile ko Wapio/n8n international format mein convert karo.
+    function toWhatsAppPhone(phone) {
+        const digits = String(phone || "").replace(/\D/g, "");
+
+        if (/^03\d{9}$/.test(digits)) return "92" + digits.slice(1);
+        if (/^3\d{9}$/.test(digits)) return "92" + digits;
+        if (/^923\d{9}$/.test(digits)) return digits;
+
+        return "";
     }
 
     // ---------- Role Helpers ----------
@@ -279,7 +287,7 @@
                         }
                     >
                         <i class="bi bi-play-fill"></i>
-                        Preview / Run
+                        Send Reminder
                     </button>
 
                     ${
@@ -379,7 +387,7 @@
                             <p>
                                 Schedule, label aur message
                                 Settings → Reminder Rules se load hote hain.
-                                Yahan sirf preview hai.
+                                Button se selected reminder actual WhatsApp request ke taur par send hota hai.
                             </p>
                         </div>
 
@@ -479,12 +487,11 @@
             <div class="card-heading">
 
                 <div>
-                    <h5>Reminder Preview Log</h5>
+                    <h5>WhatsApp Reminder Activity</h5>
 
                     <p>
-                        Failed number ko neeche manually edit karke
-                        Validate / Retry karein.
-                        Abhi koi real WhatsApp message send nahi hota.
+                        Reminder send hone ka n8n response yahan show hoga.
+                        Failed number edit karke Send / Retry karein.
                     </p>
                 </div>
 
@@ -667,7 +674,7 @@
                                         data-remind="${s.id}"
                                     >
                                         <i class="bi bi-whatsapp"></i>
-                                        Preview Reminder
+                                        Send Reminder
                                     </button>
 
                                     <button
@@ -742,7 +749,7 @@
             updateSummary();
         }
 
-        // ---------- Reminder Preview Log ----------
+        // ---------- WhatsApp Reminder Activity Log ----------
 
         function renderLog() {
 
@@ -771,7 +778,7 @@
                 tbody.innerHTML = `
                     <tr>
                         <td colspan="6" class="empty-state">
-                            Abhi koi reminder preview nahi bana.
+                            Abhi koi WhatsApp reminder request nahi bheji gayi.
                         </td>
                     </tr>
                 `;
@@ -782,7 +789,9 @@
             tbody.innerHTML = logs.slice(0, 15)
                 .map(function (l) {
 
-                    const ok = l.status === "Ready";
+                    const accepted = l.status === "accepted_by_n8n";
+                    const sending = l.status === "Sending";
+                    const ok = accepted;
 
                     const numberCell = isParent()
 
@@ -816,7 +825,7 @@
                                 data-retry="${l.id}"
                             >
                                 <i class="bi bi-arrow-repeat"></i>
-                                Validate / Retry
+                                Send / Retry
                             </button>
                         `
 
@@ -826,20 +835,23 @@
                             </span>
                         `;
 
-                    const note = ok
+                    const note = accepted
 
                         ? `
                             <div class="sub-text">
-                                Number valid — preview only, not sent.
+                                n8n ne request accept kar li. Final WhatsApp delivery Wapio status se verify hogi.
                             </div>
                         `
 
-                        : `
-                            <div class="sub-text">
-                                Invalid number.
-                                Edit the number above and retry.
-                            </div>
-                        `;
+                        : sending
+                            ? `
+                                <div class="sub-text">WhatsApp request bheji ja rahi hai...</div>
+                            `
+                            : `
+                                <div class="sub-text">
+                                    ${esc(l.deliveryMessage || "Request send nahi hui. Number check karke retry karein.")}
+                                </div>
+                            `;
 
                     return `
 
@@ -862,7 +874,7 @@
                                 ok ? "paid" : "pending"
                             }">
 
-                                ${ok ? "Ready (Preview)" : "Failed"}
+                                ${accepted ? "Accepted by n8n" : sending ? "Sending..." : "Failed"}
 
                             </span>
 
@@ -893,13 +905,13 @@
 
             list.forEach(function (s) {
 
-                const phone = String(s.phone || "").trim();
+                const phone = String(s.phone || s.parentPhone || s.parent_phone || "").trim();
 
                 const ok = validPhone(phone);
 
                 if (!ok) failed++;
 
-                reminderLog.unshift({
+                const entry = {
 
                     id: logId++,
 
@@ -909,7 +921,7 @@
 
                     time: nowText(),
 
-                    parent: s.father,
+                    parent: s.father || s.parent || "Parent",
 
                     phone: phone,
 
@@ -917,11 +929,21 @@
 
                     step: meta.label,
 
+                    stepKey: stepKey,
+
                     message: reminderMessage(s, stepKey),
 
-                    status: ok ? "Ready" : "Failed"
+                    status: ok ? "Sending" : "Failed",
 
-                });
+                    deliveryMessage: ok ? "Request bheji ja rahi hai..." : "Valid Pakistani mobile number required."
+
+                };
+
+                reminderLog.unshift(entry);
+
+                if (ok) {
+                    sendFeeReminder(s, stepKey, entry);
+                }
 
                 lastReminder[s.id] = meta.label;
 
@@ -934,7 +956,60 @@
             return failed;
         }
 
-        // ---------- Preview Notice ----------
+        // ---------- Real Fee Reminder Dispatch ----------
+
+        function sendFeeReminder(student, stepKey, entry) {
+
+            const parentPhone = toWhatsAppPhone(entry.phone || student.phone || student.parentPhone);
+
+            if (!parentPhone) {
+                entry.status = "Failed";
+                entry.deliveryMessage = "Valid Pakistani mobile number required.";
+                renderLog();
+                return;
+            }
+
+            if (!window.N8NBridge || typeof window.N8NBridge.send !== "function") {
+                entry.status = "Failed";
+                entry.deliveryMessage = "n8n bridge is not loaded.";
+                renderLog();
+                return;
+            }
+
+            entry.status = "Sending";
+            entry.deliveryMessage = "Request bheji ja rahi hai...";
+            renderLog();
+
+            const meta = stepKey === "manual"
+                ? fallbackSteps.manual
+                : stepMeta(stepKey);
+
+            window.N8NBridge.send({
+                event_type: "fee_reminder",
+                student_name: student.name,
+                parent_phone: parentPhone,
+                class_name: String(student.cls || ""),
+                subject: "Fee Reminder - " + meta.label,
+                amount: monthlyFee(student.cls),
+                details: entry.message
+            }).then(function (result) {
+                entry.status = result && result.ok
+                    ? "accepted_by_n8n"
+                    : "Failed";
+                entry.deliveryMessage = result && result.message
+                    ? result.message
+                    : "n8n request failed.";
+                entry.time = nowText();
+                renderLog();
+            }).catch(function (error) {
+                entry.status = "Failed";
+                entry.deliveryMessage = error.message || "WhatsApp request failed.";
+                entry.time = nowText();
+                renderLog();
+            });
+        }
+
+        // ---------- Reminder Dispatch Notice ----------
 
         function showNotice(
             list,
@@ -1004,7 +1079,7 @@
                 ? `
                     <p class="notify-note">
                         ...aur ${list.length - 3}
-                        parent(s) ka preview log mein record hua.
+                        parent(s) ko WhatsApp request bheji jayegi.
                     </p>
                 `
 
@@ -1015,8 +1090,8 @@
                 ? `
                     <p class="notify-note wa-warning">
                         ${failed} number(s) invalid.
-                        Reminder Log mein number edit karke
-                        Validate / Retry karein.
+                        Reminder Activity mein number edit karke
+                        Send / Retry karein.
                     </p>
                 `
 
@@ -1034,7 +1109,7 @@
                             <strong>Accountant Summary</strong>
 
                             <p>
-                                ${list.length} preview(s).
+                                ${list.length} reminder request(s).
                                 Total amount in scope: ${rs(total)}.
                             </p>
 
@@ -1056,15 +1131,14 @@
                     <strong>
                         ${esc(meta.label)}:
                         ${list.length}
-                        WhatsApp preview(s) ready / requiring validation.
+                        WhatsApp alert request(s) process ho rahi hain.
                     </strong>
 
                 </div>
 
                 <p class="notify-note">
-                    Number yahan master Student record se liya gaya hai.
-                    Manual correction Reminder Preview Log mein kar sakte hain.
-                    Koi actual WhatsApp message send nahi hua.
+                    Parent number master Student record se liya gaya hai.
+                    n8n request ka response neeche Reminder Activity mein show hoga.
                 </p>
 
                 ${shown}
@@ -1141,7 +1215,7 @@
                         window.logAudit(
                             "Fees",
                             meta.label +
-                            " ka preview run kiya; " +
+                            "  ka WhatsApp send request run kiya; " +
                             targets.length +
                             " record(s)"
                         );
@@ -1223,7 +1297,7 @@
                             window.logAudit(
                                 "Fees",
                                 s.name +
-                                " ka manual fee reminder preview banaya"
+                                " ka manual fee WhatsApp alert request bheji"
                             );
                         }
                     }
@@ -1258,10 +1332,25 @@
                     : entry.phone;
 
                 entry.status = validPhone(entry.phone)
-                    ? "Ready"
+                    ? "Sending"
                     : "Failed";
 
                 entry.time = nowText();
+
+                if (entry.status === "Sending") {
+                    const student = students.find(item =>
+                        Number(item.id) === Number(entry.studentId)
+                    );
+                    if (student) {
+                        sendFeeReminder(student, entry.stepKey || "manual", entry);
+                    } else {
+                        entry.status = "Failed";
+                        entry.deliveryMessage = "Student record is no longer available.";
+                    }
+                } else {
+                    entry.deliveryMessage = "Valid Pakistani mobile number required.";
+                    renderLog();
+                }
 
                 if (typeof window.logAudit === "function") {
 
@@ -1269,8 +1358,8 @@
                         "Fees",
                         "Reminder number " +
                         (
-                            entry.status === "Ready"
-                                ? "validate"
+                            entry.status === "Sending"
+                                ? "retry"
                                 : "failed"
                         ) +
                         " ki — " +

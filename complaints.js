@@ -50,6 +50,17 @@
         });
     }
 
+    // Pakistan mobile ko Wapio/n8n international format mein convert karo.
+    function toWhatsAppPhone(phone) {
+        const digits = String(phone || "").replace(/\D/g, "");
+
+        if (/^03\d{9}$/.test(digits)) return "92" + digits.slice(1);
+        if (/^3\d{9}$/.test(digits)) return "92" + digits;
+        if (/^923\d{9}$/.test(digits)) return digits;
+
+        return "";
+    }
+
     function audit(action) {
         if (typeof window.logAudit === "function") {
             window.logAudit("Complaints", action);
@@ -295,7 +306,11 @@
                 STORAGE_KEY,
                 JSON.stringify(complaints)
             );
-        } catch (error) {}
+            return true;
+        } catch (error) {
+            console.error("[Complaints] Local save failed:", error);
+            return false;
+        }
     }
 
     function nextId() {
@@ -424,7 +439,53 @@
 
         });
 
-        persist();
+        const saved = persist();
+        if (!saved) complaint.thread.pop();
+        return saved;
+    }
+
+    // ---------- Real Complaint WhatsApp Notification ----------
+
+    function sendComplaintUpdate(complaint, updateText) {
+
+        if (!complaint || !window.N8NBridge || typeof window.N8NBridge.send !== "function") {
+            console.error("[Complaint WhatsApp] Complaint record ya n8n bridge available nahi.");
+            return;
+        }
+
+        const parentPhone = toWhatsAppPhone(
+            complaint.phone || complaint.parentPhone || complaint.parent_phone
+        );
+
+        if (!parentPhone) {
+            console.warn(
+                "[Complaint WhatsApp] Parent phone missing/invalid for complaint #" + complaint.id
+            );
+            return;
+        }
+
+        const details = [
+            "Complaint update for " + (complaint.student || "student") + ".",
+            "Complaint ID: " + complaint.id,
+            "Category: " + (complaint.category || "General"),
+            "Status: " + (complaint.status || "Pending"),
+            String(updateText || "Complaint record updated."),
+            "School: " + (window.AppConfig.schoolName || "School")
+        ].join("\n");
+
+        window.N8NBridge.send({
+            event_type: "complaint_update",
+            student_name: complaint.student || complaint.name || "",
+            parent_phone: parentPhone,
+            class_name: String(complaint.className || complaint.cls || ""),
+            subject: complaint.subject || "Complaint Update",
+            amount: null,
+            details: details
+        }).then(function (result) {
+            console.info("[Complaint WhatsApp]", complaint.id, result);
+        }).catch(function (error) {
+            console.error("[Complaint WhatsApp]", complaint.id, error);
+        });
     }
 
     // ==================================================
@@ -540,7 +601,19 @@
             };
         }
 
-        pushThread(complaint, message, "reply");
+        const saved = pushThread(complaint, message, "reply");
+
+        if (!saved) {
+            return {
+                ok: false,
+                message: "Reply browser storage mein save nahi ho saki; WhatsApp alert nahi bheja gaya."
+            };
+        }
+
+        sendComplaintUpdate(
+            complaint,
+            "Teacher reply: " + message
+        );
 
         audit(
             "Teacher reply added to complaint #" +
@@ -609,6 +682,12 @@
 
         const actor = actorInfo();
 
+        const previousState = {
+            status: complaint.status,
+            ackBy: complaint.ackBy,
+            ackAt: complaint.ackAt
+        };
+
         complaint.status = "Resolved";
 
         complaint.ackBy =
@@ -616,13 +695,28 @@
 
         complaint.ackAt = nowText();
 
-        pushThread(
+        const saved = pushThread(
             complaint,
             "Complaint acknowledged and marked as resolved.",
             "system"
         );
 
-        persist();
+        if (!saved) {
+            complaint.status = previousState.status;
+            complaint.ackBy = previousState.ackBy;
+            complaint.ackAt = previousState.ackAt;
+            return {
+                ok: false,
+                message: "Complaint update save nahi hui; WhatsApp alert nahi bheja gaya."
+            };
+        }
+
+        if (!isParent()) {
+            sendComplaintUpdate(
+                complaint,
+                "Your complaint has been acknowledged and marked as Resolved."
+            );
+        }
 
         audit(
             "Complaint #" + complaint.id +
@@ -1379,13 +1473,26 @@
 
             complaints.unshift(record);
 
-            pushThread(
+            const saved = pushThread(
                 record,
                 "Complaint created: " + record.subject,
                 "system"
             );
 
-            persist();
+            if (!saved) {
+                complaints = complaints.filter(item => Number(item.id) !== Number(record.id));
+                alert("Complaint browser storage mein save nahi ho saki; WhatsApp alert nahi bheja gaya.");
+                return;
+            }
+
+            // Parent ne khud complaint submit ki ho to usi ko duplicate alert nahi bhejna.
+            // Staff-created complaint par linked parent ko update bhejo.
+            if (!isParent()) {
+                sendComplaintUpdate(
+                    record,
+                    "A new complaint has been recorded for your child: " + record.subject
+                );
+            }
 
             audit(
                 "Complaint #" + record.id +
