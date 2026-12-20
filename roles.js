@@ -1,22 +1,22 @@
-// Role-wise sidebar — Final access update
-//
-// Role login se aata hai: auth.js window.applyRoleAccess(role, true) call karta hai.
-// Shared: window.AppConfig.role, window.canAccess(pageName)
-// Note: yeh sirf navigation control hai. Asli security backend se aayegi.
+
+// AI Campus Flow — Role-based navigation and page access.
+// Navigation visibility is a UI convenience, not backend security.
+// Data-level permissions remain enforced by RoleScope in auth.js.
 
 (function () {
+    "use strict";
 
     const ROLES = {
         "Owner / Principal": {
             pages: "*",
             home: "dashboard",
-            note: "Full school-wide access: Dashboard, Students, Teachers, Attendance, Homework, Results, Admissions, Fees, Complaints, Fines, Books, Reports, Inquiries, AI Assistant aur Settings."
+            note: "Full school-wide access to all modules, records, reports, settings and administration tools."
         },
 
         "Administrator": {
             pages: "*",
             home: "dashboard",
-            note: "Students, Teachers, Attendance, Admissions, Complaints, Books, Settings. Naye users add karna aur role dena."
+            note: "Administrative access across school modules. Student, staff, attendance, fee, complaint, fine and system actions are controlled by each module's permissions."
         },
 
         "Teacher": {
@@ -30,13 +30,13 @@
                 "ai-assistant"
             ],
             home: "attendance",
-            note: "Apni assigned classes ki attendance, homework, results, class material, complaints aur fines."
+            note: "Access is limited to assigned classes and permitted teaching tasks, including attendance, homework, complaints, fines and learning material."
         },
 
         "Accountant": {
             pages: ["fees", "fines"],
             home: "fees",
-            note: "Sirf Fees aur Fines & Challans."
+            note: "Access to fee records, fee collection and fine/challan payment actions."
         },
 
         "Parent / Student": {
@@ -51,226 +51,158 @@
                 "ai-assistant"
             ],
             home: "attendance",
-            note: "Sirf apna profile, bachay ka daily homework, exam results, attendance notices, fee reminders, complaints, learning material, fines aur challans."
+            note: "Read-only access to the linked student's profile, attendance, fees, homework, results, complaints, learning material and challans."
         }
     };
 
     window.AppConfig = window.AppConfig || {};
-
-    if (!window.AppConfig.role) {
+    if (!window.AppConfig.role || !ROLES[window.AppConfig.role]) {
         window.AppConfig.role = "Administrator";
     }
 
-    function allowed(role, page) {
+    let dismissedForRole = "";
 
-        const config = ROLES[role];
-
-        // Unknown role ko access deny.
-        if (!config) return false;
-
-        return (
-            config.pages === "*" ||
-            config.pages.indexOf(page) !== -1
-        );
+    function esc(value) {
+        const node = document.createElement("div");
+        node.textContent = value == null ? "" : String(value);
+        return node.innerHTML;
     }
 
-    // Dusre modules ke liye public permission helper.
+    function allowed(role, page) {
+        const config = ROLES[role];
+        if (!config || !page) return false;
+        if (config.pages === "*") return true;
+        return Array.isArray(config.pages) && config.pages.includes(String(page));
+    }
 
-    window.canAccess = function (page) {
-        return allowed(
-            window.AppConfig.role,
-            page
-        );
+    window.canAccess = function (pageName) {
+        return allowed(window.AppConfig.role, pageName);
     };
 
-    function esc(text) {
-
-        const d = document.createElement("div");
-
-        d.textContent = text;
-
-        return d.innerHTML;
-    }
-
-    // ---------- Role Info Strip ----------
-
     function buildStrip() {
+        const content = document.getElementById("pageContent");
+        if (!content || !content.parentNode) return;
 
-        const content =
-            document.getElementById("pageContent");
-
-        if (
-            content &&
-            !document.getElementById("roleStrip")
-        ) {
-
-            const strip = document.createElement("div");
-
+        let strip = document.getElementById("roleStrip");
+        if (!strip) {
+            strip = document.createElement("div");
             strip.id = "roleStrip";
-
             strip.className = "role-strip no-print";
+            strip.setAttribute("role", "status");
+            strip.setAttribute("aria-live", "polite");
+            content.parentNode.insertBefore(strip, content);
+        }
 
-            content.parentNode.insertBefore(
-                strip,
-                content
-            );
+        strip.innerHTML = `
+            <div class="role-strip-inner">
+                <div class="role-strip-message">
+                    <i class="bi bi-person-badge" aria-hidden="true"></i>
+                    <span class="role-strip-copy">
+                        <strong id="roleStripName"></strong>
+                        <span id="roleStripNote"></span>
+                    </span>
+                </div>
+                <button type="button" class="role-strip-close" id="roleStripClose"
+                    aria-label="Dismiss role information" title="Dismiss">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+        `;
+
+        const close = document.getElementById("roleStripClose");
+        if (close) {
+            close.addEventListener("click", function () {
+                dismissedForRole = window.AppConfig.role;
+                strip.hidden = true;
+            });
         }
     }
 
-    // ---------- Sidebar Filter ----------
+    function updateStrip(role) {
+        const strip = document.getElementById("roleStrip");
+        if (!strip) return;
 
-    function applyRole() {
+        const config = ROLES[role];
+        const name = document.getElementById("roleStripName");
+        const note = document.getElementById("roleStripNote");
 
-        const role = window.AppConfig.role;
+        if (name) name.textContent = role + ": ";
+        if (note) note.textContent = config.note;
+        strip.hidden = dismissedForRole === role;
+    }
 
-        if (!ROLES[role]) return;
+    function updateProfile(role) {
+        const userName = String(
+            window.AppConfig.currentUser || role
+        );
+        const profile = document.querySelector(".school-profile");
+        if (!profile) return;
 
-        document.querySelectorAll("[data-page]")
-            .forEach(function (el) {
+        const nameEl = profile.querySelector("strong");
+        const roleEl = profile.querySelector("small");
+        const avatarEl = profile.querySelector(".profile-avatar");
 
-                // Sirf sidebar links; page ke andar ke buttons nahi.
-                if (
-                    !el.closest(".sidebar") &&
-                    !el.closest(".sidebar-nav")
-                ) {
-                    return;
-                }
+        if (nameEl) nameEl.textContent = userName;
+        if (roleEl) roleEl.textContent = role;
+        if (avatarEl) avatarEl.textContent = userName.slice(0, 2).toUpperCase();
+    }
 
-                el.classList.toggle(
-                    "role-hidden",
-                    !allowed(role, el.dataset.page)
-                );
-
+    function applySidebar(role) {
+        document.querySelectorAll(".sidebar [data-page], .sidebar-nav [data-page]")
+            .forEach(function (link) {
+                const hasSidebar = link.closest(".sidebar") || link.closest(".sidebar-nav");
+                if (!hasSidebar) return;
+                link.classList.toggle("role-hidden", !allowed(role, link.dataset.page));
             });
 
-        const strip =
-            document.getElementById("roleStrip");
-
-        if (strip) {
-
-            strip.innerHTML = `
-                <i class="bi bi-person-badge"></i>
-                <strong>${esc(role)}:</strong>
-                ${esc(ROLES[role].note)}
-            `;
-        }
-
-        // Agar current page ab allowed nahi, to home page par bhejo.
-
-        const current = document.querySelector(
-            ".sidebar [data-page].active"
-        );
-
-        if (
-            current &&
-            current.classList.contains("role-hidden")
-        ) {
-
-            const home =
-                document.querySelector(
-                    `.sidebar [data-page="${ROLES[role].home}"]`
-                ) ||
-                document.querySelector(
-                    ".sidebar [data-page]:not(.role-hidden)"
-                );
-
-            if (home) home.click();
+        const active = document.querySelector(".sidebar [data-page].active, .sidebar-nav [data-page].active");
+        if (active && active.classList.contains("role-hidden")) {
+            const homeLink = document.querySelector(
+                '.sidebar [data-page="' + ROLES[role].home + '"], .sidebar-nav [data-page="' + ROLES[role].home + '"]'
+            );
+            const firstAllowed = document.querySelector(
+                ".sidebar [data-page]:not(.role-hidden), .sidebar-nav [data-page]:not(.role-hidden)"
+            );
+            const target = homeLink && !homeLink.classList.contains("role-hidden")
+                ? homeLink
+                : firstAllowed;
+            if (target) target.click();
         }
     }
 
-    // ---------- Login / Session Role Application ----------
-
-    window.applyRoleAccess = function (role, goHome) {
-
-        // Unknown role = minimum access.
-        if (!ROLES[role]) {
-            role = "Parent / Student";
-        }
-
+    window.applyRoleAccess = function (requestedRole, goHome) {
+        const role = ROLES[requestedRole] ? requestedRole : "Parent / Student";
         window.AppConfig.role = role;
 
         buildStrip();
+        applySidebar(role);
+        updateStrip(role);
+        updateProfile(role);
 
-        applyRole();
-
-        // Sidebar ke neeche profile.
-
-        const name =
-            window.AppConfig.currentUser || role;
-
-        const box =
-            document.querySelector(".school-profile");
-
-        if (box) {
-
-            const nameEl =
-                box.querySelector("strong");
-
-            const roleEl =
-                box.querySelector("small");
-
-            const avatarEl =
-                box.querySelector(".profile-avatar");
-
-            if (nameEl) {
-                nameEl.textContent = name;
-            }
-
-            if (roleEl) {
-                roleEl.textContent = role;
-            }
-
-            if (avatarEl) {
-                avatarEl.textContent =
-                    name.slice(0, 2).toUpperCase();
-            }
-        }
-
-        // Dashboard greeting ko login user ke mutabiq refresh karo.
-
-        if (
-            typeof window.refreshDashboardGreeting === "function"
-        ) {
+        if (typeof window.refreshDashboardGreeting === "function") {
             window.refreshDashboardGreeting();
         }
 
         if (goHome) {
-
             const home = document.querySelector(
-                `.sidebar [data-page="${ROLES[role].home}"]`
+                '.sidebar [data-page="' + ROLES[role].home + '"], .sidebar-nav [data-page="' + ROLES[role].home + '"]'
             );
-
-            if (home) home.click();
+            if (home && !home.classList.contains("role-hidden")) home.click();
         }
     };
 
-    // ---------- Guard: Hidden Page Click Block ----------
-
-    document.addEventListener("click", function (e) {
-
-        const link = e.target.closest("[data-page]");
-
+    // Block clicks on hidden sidebar links, including clicks triggered by scripts.
+    document.addEventListener("click", function (event) {
+        const link = event.target && event.target.closest
+            ? event.target.closest("[data-page]")
+            : null;
         if (!link) return;
+        if (!link.closest(".sidebar") && !link.closest(".sidebar-nav")) return;
 
-        if (
-            !link.closest(".sidebar") &&
-            !link.closest(".sidebar-nav")
-        ) {
-            return;
+        if (!allowed(window.AppConfig.role, link.dataset.page)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
         }
-
-        if (
-            !allowed(
-                window.AppConfig.role,
-                link.dataset.page
-            )
-        ) {
-
-            e.preventDefault();
-
-            e.stopImmediatePropagation();
-        }
-
     }, true);
 
 })();

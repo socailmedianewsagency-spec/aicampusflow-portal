@@ -1,4 +1,4 @@
-// Login / Sign-In module (Step 18)
+ // Login / Sign-In module
 // Authentication, user linking and role-based data scoping.
 
 (function () {
@@ -6,10 +6,12 @@
     const USERS_KEY = "edumanage_users";
     const SESSION_KEY = "edumanage_session";
 
-    // ---------- Users ka store ----------
+    // ---------- User Store ----------
 
     function seedUsers() {
+
         return [
+
             {
                 id: 1,
                 name: "Principal",
@@ -18,6 +20,7 @@
                 phone: "0300-0000001",
                 role: "Owner / Principal"
             },
+
             {
                 id: 2,
                 name: "Administrator",
@@ -26,6 +29,7 @@
                 phone: "0300-0000002",
                 role: "Administrator"
             },
+
             {
                 id: 3,
                 name: "Teacher",
@@ -35,6 +39,7 @@
                 role: "Teacher",
                 assignedClasses: ["5", "6"]
             },
+
             {
                 id: 4,
                 name: "Accountant",
@@ -43,6 +48,7 @@
                 phone: "0300-0000004",
                 role: "Accountant"
             },
+
             {
                 id: 5,
                 name: "Parent",
@@ -54,77 +60,90 @@
                 childName: "Ahmed Raza",
                 childClass: "5-A"
             }
+
         ];
     }
 
     let users = (function () {
+
         try {
+
             const raw = localStorage.getItem(USERS_KEY);
 
             if (raw) {
+
                 const arr = JSON.parse(raw);
 
                 if (Array.isArray(arr) && arr.length) {
                     return arr;
                 }
             }
-        } catch (e) {
-            // Neeche seed data use hogi.
+
+        } catch (error) {
+            // Fall back to the local initial account records.
         }
 
         return seedUsers();
+
     })();
 
     function save() {
+
         try {
+
             localStorage.setItem(
                 USERS_KEY,
                 JSON.stringify(users)
             );
-        } catch (e) {}
+
+        } catch (error) {}
     }
 
-    // Existing users ko new linking fields par migrate karo.
+    // Migrate existing users to the current student-link fields.
 
     function migrateUserLinks() {
+
         let changed = false;
 
-        users.forEach(function (u) {
+        users.forEach(function (user) {
 
             if (
-                u.username === "parent" &&
-                u.role === "Parent / Student"
+                user.username === "parent" &&
+                user.role === "Parent / Student"
             ) {
-                if (u.childId == null) {
-                    u.childId = 1;
+
+                if (user.childId == null) {
+                    user.childId = 1;
                     changed = true;
                 }
 
-                if (!u.childName) {
-                    u.childName = "Ahmed Raza";
+                if (!user.childName) {
+                    user.childName = "Ahmed Raza";
                     changed = true;
                 }
 
-                if (!u.childClass) {
-                    u.childClass = "5-A";
+                if (!user.childClass) {
+                    user.childClass = "5-A";
                     changed = true;
                 }
             }
 
             if (
-                u.username === "teacher" &&
-                u.role === "Teacher" &&
-                !Array.isArray(u.assignedClasses)
+                user.username === "teacher" &&
+                user.role === "Teacher" &&
+                !Array.isArray(user.assignedClasses)
             ) {
-                u.assignedClasses = ["5", "6"];
+
+                user.assignedClasses = ["5", "6"];
                 changed = true;
             }
 
             if (
-                u.role === "Teacher" &&
-                !Array.isArray(u.assignedClasses)
+                user.role === "Teacher" &&
+                !Array.isArray(user.assignedClasses)
             ) {
-                u.assignedClasses = [];
+
+                user.assignedClasses = [];
                 changed = true;
             }
 
@@ -141,42 +160,54 @@
 
         save: save,
 
-        add: function (u) {
-            u.id = users.reduce(
-                (m, x) => Math.max(m, x.id),
+        add: function (user) {
+
+            user.id = users.reduce(
+                (max, item) => Math.max(max, item.id),
                 0
             ) + 1;
 
-            users.push(u);
+            users.push(user);
+
             save();
 
-            return u;
+            return user;
         },
 
         remove: function (id) {
-            users = users.filter(x => x.id !== id);
+
+            users = users.filter(
+                user => user.id !== id
+            );
+
             save();
         },
 
         find: function (username, password) {
-            const un = String(username)
+
+            const normalizedUsername = String(username)
                 .trim()
                 .toLowerCase();
 
-            return users.find(
-                x =>
-                    String(x.username || "").trim().toLowerCase() === un &&
-                    x.password === password
+            return users.find(user =>
+
+                String(user.username || "")
+                    .trim()
+                    .toLowerCase() === normalizedUsername &&
+
+                user.password === password
+
             ) || null;
         },
 
         byId: function (id) {
-            return users.find(x => x.id === id) || null;
+            return users.find(user => user.id === id) || null;
         }
 
     };
 
     migrateUserLinks();
+
     save();
 
     window.AppConfig = window.AppConfig || {};
@@ -191,6 +222,16 @@
             .replace(/^(class|grade)\s*/i, "")
             .split(/[-–—]/)[0]
             .trim();
+    }
+
+    function authClassLabel(value) {
+
+        const label =
+            String(value == null ? "" : value).trim();
+
+        return /^(Nursery|Prep|1st Year|2nd Year)$/i.test(label)
+            ? label
+            : "Class " + label;
     }
 
     function currentUser() {
@@ -244,7 +285,8 @@
         if (user.childId != null) {
 
             const byId = all.find(
-                s => Number(s.id) === Number(user.childId)
+                student =>
+                    Number(student.id) === Number(user.childId)
             );
 
             if (byId) return byId;
@@ -257,8 +299,11 @@
                 .toLowerCase();
 
             const byName = all.find(function (student) {
+
                 const sameName =
-                    String(student.name || "").trim().toLowerCase() === name;
+                    String(student.name || "")
+                        .trim()
+                        .toLowerCase() === name;
 
                 const sameClass =
                     !user.childClass ||
@@ -297,7 +342,6 @@
         );
     }
 
-
     // ---------- Teacher Class / Subject Access Helpers ----------
 
     function teacherAssignmentsFor(user) {
@@ -307,15 +351,23 @@
         let rows = [];
 
         try {
+
             if (
                 window.TeacherAssignmentStore &&
                 typeof window.TeacherAssignmentStore.list === "function"
             ) {
+
                 rows = window.TeacherAssignmentStore.list();
+
             } else {
-                const raw = localStorage.getItem("edumanage_teacher_assignments");
+
+                const raw = localStorage.getItem(
+                    "edumanage_teacher_assignments"
+                );
+
                 rows = raw ? JSON.parse(raw) : [];
             }
+
         } catch (error) {
             rows = [];
         }
@@ -323,56 +375,79 @@
         if (!Array.isArray(rows)) return [];
 
         return rows.filter(row => {
+
             const idMatch =
                 row.teacherId != null &&
                 Number(row.teacherId) === Number(user.id);
 
             const nameMatch =
                 !row.teacherId &&
-                String(row.teacherName || "").trim().toLowerCase() ===
-                String(user.name || "").trim().toLowerCase();
+                String(row.teacherName || "")
+                    .trim()
+                    .toLowerCase() ===
+                String(user.name || "")
+                    .trim()
+                    .toLowerCase();
 
             return idMatch || nameMatch;
         });
     }
 
     function isClassTeacherAssignment(row) {
+
         return !!row && (
             row.classTeacher === true ||
-            String(row.classTeacher || "").trim().toLowerCase() === "yes"
+            String(row.classTeacher || "")
+                .trim()
+                .toLowerCase() === "yes"
         );
     }
 
     function uniqueClassNames(rows) {
+
         return Array.from(new Set(
+
             rows
                 .map(row => normalizedClass(row.className))
                 .filter(Boolean)
+
         ));
     }
 
     function teacherAssignedClasses(user) {
+
         const rows = teacherAssignmentsFor(user);
+
         const classes = uniqueClassNames(rows);
 
         if (classes.length) return classes;
 
         // Fallback for legacy accounts before assignment migration.
         return user && Array.isArray(user.assignedClasses)
+
             ? Array.from(new Set(
-                user.assignedClasses.map(normalizedClass).filter(Boolean)
+
+                user.assignedClasses
+                    .map(normalizedClass)
+                    .filter(Boolean)
+
             ))
+
             : [];
     }
 
     function teacherClassTeacherClasses(user) {
+
         return uniqueClassNames(
-            teacherAssignmentsFor(user).filter(isClassTeacherAssignment)
+            teacherAssignmentsFor(user)
+                .filter(isClassTeacherAssignment)
         );
     }
 
     function getRecordValue(record, keys) {
+
         for (const key of keys) {
+
             if (
                 record &&
                 record[key] != null &&
@@ -406,6 +481,7 @@
         },
 
         canManageStudents: function () {
+
             return [
                 "Administrator",
                 "Owner / Principal"
@@ -413,6 +489,7 @@
         },
 
         canManageFees: function () {
+
             return [
                 "Accountant",
                 "Administrator",
@@ -439,6 +516,7 @@
         },
 
         canApprove: function () {
+
             return [
                 "Administrator",
                 "Owner / Principal"
@@ -452,6 +530,7 @@
             if (this.isParent()) {
 
                 const user = currentUser();
+
                 const student = linkedStudent(user);
 
                 const cls =
@@ -463,7 +542,6 @@
             }
 
             if (this.isTeacher()) {
-                // All assigned classes are needed by assignment selectors.
                 return teacherAssignedClasses(currentUser());
             }
 
@@ -471,15 +549,18 @@
         },
 
         getTeacherAssignments: function () {
+
             return teacherAssignmentsFor(currentUser())
                 .map(row => ({ ...row }));
         },
 
         getClassTeacherClasses: function () {
+
             return teacherClassTeacherClasses(currentUser());
         },
 
         canAccessTeacherClass: function (className) {
+
             if (!this.isTeacher()) return false;
 
             return teacherAssignmentsFor(currentUser()).some(row =>
@@ -487,7 +568,11 @@
             );
         },
 
-        canAccessClassSubject: function (className, subject, ownerId) {
+        canAccessClassSubject: function (
+            className,
+            subject,
+            ownerId
+        ) {
 
             if (!this.isTeacher()) return false;
 
@@ -506,9 +591,11 @@
                 String(subject || "").trim().toLowerCase();
 
             if (wantedSubject) {
+
                 return rows.some(row =>
-                    String(row.subject || "").trim().toLowerCase() ===
-                    wantedSubject
+                    String(row.subject || "")
+                        .trim()
+                        .toLowerCase() === wantedSubject
                 );
             }
 
@@ -527,11 +614,20 @@
             if (!this.isTeacher()) return rows.slice();
 
             const f = Object.assign({
+
                 classField: "cls",
+
                 subjectField: "subject",
+
                 studentIdField: "studentId",
+
                 studentNameField: "student",
-                ownerFields: ["teacherUserId", "createdById"]
+
+                ownerFields: [
+                    "teacherUserId",
+                    "createdById"
+                ]
+
             }, fields || {});
 
             const ownerFields = Array.isArray(f.ownerFields)
@@ -541,42 +637,65 @@
             return rows.filter(record => {
 
                 let cls = getRecordValue(record, [
+
                     f.classField,
+
                     "className",
+
                     "class",
+
                     "cls",
+
                     "grade"
+
                 ]);
 
                 // Resolve class via linked student if the row has no class field.
                 if (!cls) {
 
                     const studentId = getRecordValue(record, [
+
                         f.studentIdField,
+
                         "studentId",
+
                         "student_id",
+
                         "childId"
+
                     ]);
 
                     const studentName = getRecordValue(record, [
+
                         f.studentNameField,
+
                         "studentName",
+
                         "student",
+
                         "childName"
+
                     ]);
 
                     let student = null;
 
                     if (studentId != null) {
+
                         student = sourceStudents().find(
-                            s => Number(s.id) === Number(studentId)
+                            item =>
+                                Number(item.id) === Number(studentId)
                         );
                     }
 
                     if (!student && studentName) {
-                        student = sourceStudents().find(s =>
-                            String(s.name || "").trim().toLowerCase() ===
-                            String(studentName).trim().toLowerCase()
+
+                        student = sourceStudents().find(item =>
+                            String(item.name || "")
+                                .trim()
+                                .toLowerCase() ===
+                            String(studentName)
+                                .trim()
+                                .toLowerCase()
                         );
                     }
 
@@ -584,9 +703,13 @@
                 }
 
                 const subject = getRecordValue(record, [
+
                     f.subjectField,
+
                     "academicSubject",
+
                     "subjectName"
+
                 ]);
 
                 const ownerId = getRecordValue(record, ownerFields);
@@ -611,16 +734,19 @@
             if (this.isParent()) {
 
                 const user = currentUser();
+
                 const linked = linkedStudent(user);
 
                 if (linked) {
+
                     return rows.filter(
-                        s => Number(s.id) === Number(linked.id)
+                        student =>
+                            Number(student.id) === Number(linked.id)
                     );
                 }
 
                 // Fallback: exact student name only.
-                // Parent ko poori class ka data nahi milega.
+                // Parent access is limited to the linked student only.
 
                 const name = user &&
                     String(user.childName || "")
@@ -628,12 +754,13 @@
                         .toLowerCase();
 
                 return name
-                    ? rows.filter(
-                        s =>
-                            String(s.name || "")
-                                .trim()
-                                .toLowerCase() === name
+
+                    ? rows.filter(student =>
+                        String(student.name || "")
+                            .trim()
+                            .toLowerCase() === name
                     )
+
                     : [];
             }
 
@@ -641,10 +768,14 @@
 
                 // Student roster is class-wide only for classes where
                 // the signed-in teacher is explicitly the Class Teacher.
-                const classes = teacherClassTeacherClasses(currentUser());
 
-                return rows.filter(s =>
-                    classes.some(c => matchesClass(s.cls, c))
+                const classes =
+                    teacherClassTeacherClasses(currentUser());
+
+                return rows.filter(student =>
+                    classes.some(className =>
+                        matchesClass(student.cls, className)
+                    )
                 );
             }
 
@@ -655,35 +786,48 @@
 
         filterClassRecords: function (list, classField) {
 
-            const rows = Array.isArray(list) ? list : [];
+            const rows = Array.isArray(list)
+                ? list
+                : [];
 
-            const keys = classField ? [classField] : [
-                "class",
-                "className",
-                "cls",
-                "grade",
-                "assignedClass"
-            ];
+            const keys = classField
+                ? [classField]
+                : [
+                    "class",
+                    "className",
+                    "cls",
+                    "grade",
+                    "assignedClass"
+                ];
 
             if (this.isParent()) {
 
                 const classes = this.getAllowedClasses();
 
                 return rows.filter(record => {
+
                     const cls = getRecordValue(record, keys);
+
                     return cls != null &&
-                        classes.some(c => matchesClass(cls, c));
+                        classes.some(className =>
+                            matchesClass(cls, className)
+                        );
                 });
             }
 
             if (this.isTeacher()) {
 
-                const classes = teacherClassTeacherClasses(currentUser());
+                const classes =
+                    teacherClassTeacherClasses(currentUser());
 
                 return rows.filter(record => {
+
                     const cls = getRecordValue(record, keys);
+
                     return cls != null &&
-                        classes.some(c => matchesClass(cls, c));
+                        classes.some(className =>
+                            matchesClass(cls, className)
+                        );
                 });
             }
 
@@ -695,19 +839,32 @@
 
         filterStudentRecords: function (list, fields) {
 
-            const rows = Array.isArray(list) ? list : [];
+            const rows = Array.isArray(list)
+                ? list
+                : [];
+
             const f = Object.assign({}, fields || {});
 
             const idKeys = [
-                f.studentId, "studentId", "student_id", "childId"
+                f.studentId,
+                "studentId",
+                "student_id",
+                "childId"
             ].filter(Boolean);
 
             const nameKeys = [
-                f.studentName, "studentName", "student", "childName"
+                f.studentName,
+                "studentName",
+                "student",
+                "childName"
             ].filter(Boolean);
 
             const classKeys = [
-                f.className, "className", "class", "cls", "grade"
+                f.className,
+                "className",
+                "class",
+                "cls",
+                "grade"
             ].filter(Boolean);
 
             const roleName = currentRole();
@@ -715,6 +872,7 @@
             if (roleName === "Parent / Student") {
 
                 const user = currentUser();
+
                 const student = linkedStudent(user);
 
                 const targetId = student
@@ -722,9 +880,11 @@
                     : Number(user && user.childId);
 
                 const targetName = String(
+
                     (student && student.name) ||
                     (user && user.childName) ||
                     ""
+
                 ).trim().toLowerCase();
 
                 const targetClass =
@@ -735,29 +895,33 @@
                 return rows.filter(record => {
 
                     const id = getRecordValue(record, idKeys);
-                    if (id != null) return Number(id) === targetId;
+
+                    if (id != null) {
+                        return Number(id) === targetId;
+                    }
 
                     const name = getRecordValue(record, nameKeys);
+
                     if (name != null) {
+
                         return !!targetName &&
                             String(name).trim().toLowerCase() === targetName;
                     }
 
-                    // Class-level entries (for example homework) belong to
-                    // the linked child's class, not the parent's full school.
+                    // Class-level entries belong to the linked student's class.
                     const cls = getRecordValue(record, classKeys);
-                    return cls != null && !!targetClass &&
+
+                    return cls != null &&
+                        !!targetClass &&
                         matchesClass(cls, targetClass);
                 });
             }
 
             if (roleName === "Teacher") {
 
-                // Generic student-level records (such as student profile,
-                // fines or attendance-linked rows) are visible only for
-                // Class Teacher classes. Subject-specific records should
-                // use filterTeacherAcademicRecords instead.
-                const classes = teacherClassTeacherClasses(currentUser());
+                // Generic student-level records are limited to Class Teacher classes.
+                const classes =
+                    teacherClassTeacherClasses(currentUser());
 
                 return rows.filter(record => {
 
@@ -766,20 +930,28 @@
                     if (cls == null) {
 
                         const id = getRecordValue(record, idKeys);
+
                         const name = getRecordValue(record, nameKeys);
 
                         let student = null;
 
                         if (id != null) {
+
                             student = sourceStudents().find(
-                                s => Number(s.id) === Number(id)
+                                item =>
+                                    Number(item.id) === Number(id)
                             );
                         }
 
                         if (!student && name != null) {
-                            student = sourceStudents().find(s =>
-                                String(s.name || "").trim().toLowerCase() ===
-                                String(name).trim().toLowerCase()
+
+                            student = sourceStudents().find(item =>
+                                String(item.name || "")
+                                    .trim()
+                                    .toLowerCase() ===
+                                String(name)
+                                    .trim()
+                                    .toLowerCase()
                             );
                         }
 
@@ -787,7 +959,8 @@
                     }
 
                     return cls != null && classes.some(
-                        c => matchesClass(cls, c)
+                        className =>
+                            matchesClass(cls, className)
                     );
                 });
             }
@@ -816,13 +989,11 @@
             .split(" ")
             .filter(Boolean)
             .slice(0, 2)
-            .map(w => w[0].toUpperCase())
+            .map(word => word[0].toUpperCase())
             .join("");
     }
 
-    // Body par auth-locked class:
-    // login se pehle baqi app chhupi rahegi.
-
+    // Keep the application hidden until a user signs in.
     document.body.classList.add("auth-locked");
 
     // ---------- Login Screen ----------
@@ -832,365 +1003,964 @@
         if (document.getElementById("loginScreen")) return;
 
         const CLASS_OPTIONS = [
-            "Nursery", "Prep", "1", "2", "3", "4", "5",
-            "6", "7", "8", "9", "10"
+
+            "Nursery",
+            "Prep",
+
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+
+            "1st Year",
+            "2nd Year"
+
         ];
 
         const SUBJECT_OPTIONS = [
-            "Urdu", "English", "Mathematics", "Science",
-            "Islamiat", "Social Studies", "Computer",
-            "General Science", "Other"
-        ];
 
-        const demoBtns = [
-            ["principal", "Principal", "bi-person-badge"],
-            ["admin", "Admin", "bi-person-gear"],
-            ["teacher", "Teacher", "bi-person-workspace"],
-            ["accountant", "Accountant", "bi-calculator"],
-            ["parent", "Parent", "bi-people"]
-        ].map(b => `
-            <button type="button" class="auth-demo-btn" data-fill="${b[0]}">
-                <i class="bi ${b[2]}"></i> ${b[1]}
-            </button>
-        `).join("");
+            "Urdu",
+            "English",
+            "Mathematics",
+            "Science",
+            "Islamiat",
+            "Social Studies",
+            "Computer",
+            "General Science",
+            "Other"
+
+        ];
 
         const classOptions =
             `<option value="" disabled selected>Select class...</option>` +
-            CLASS_OPTIONS.map(value =>
-                `<option value="${esc(value)}">Class ${esc(value)}</option>`
-            ).join("");
+            CLASS_OPTIONS.map(value => `
+                <option value="${esc(value)}">
+                    ${esc(authClassLabel(value))}
+                </option>
+            `).join("");
 
         const subjectOptions =
             `<option value="" disabled selected>Select subject...</option>` +
-            SUBJECT_OPTIONS.map(value =>
-                `<option value="${esc(value)}">${esc(value)}</option>`
-            ).join("");
+            SUBJECT_OPTIONS.map(value => `
+                <option value="${esc(value)}">
+                    ${esc(value)}
+                </option>
+            `).join("");
 
         const screen = document.createElement("div");
+
         screen.id = "loginScreen";
+
         screen.className = "auth-screen";
 
         screen.innerHTML = `
+
             <div class="auth-card auth-card-modern">
 
                 <div class="auth-brand-row">
+
                     <div class="auth-logo">
                         <i class="bi bi-mortarboard-fill"></i>
                     </div>
+
                     <div>
-                        <h3>${esc(window.AppConfig.schoolName || "EduManage")}</h3>
-                        <p class="auth-sub">School &amp; College Management Portal</p>
+                        <h3>AI Campus Flow</h3>
+
+                        <p class="auth-sub">
+                            School &amp; College Management Portal
+                        </p>
+
+                        ${
+                            window.AppConfig.schoolName
+                                ? `
+                                    <small class="auth-school-name">
+                                        ${esc(window.AppConfig.schoolName)}
+                                    </small>
+                                `
+                                : ""
+                        }
                     </div>
+
                 </div>
 
                 <div class="auth-tabs" role="tablist">
-                    <button type="button" id="authTabSignIn"
-                        class="auth-tab active" aria-selected="true">
-                        <i class="bi bi-box-arrow-in-right"></i> Sign In
+
+                    <button
+                        type="button"
+                        id="authTabSignIn"
+                        class="auth-tab active"
+                        aria-selected="true"
+                    >
+                        <i class="bi bi-box-arrow-in-right"></i>
+                        Sign In
                     </button>
-                    <button type="button" id="authTabRegister"
-                        class="auth-tab" aria-selected="false">
-                        <i class="bi bi-person-plus"></i> First-Time Registration
+
+                    <button
+                        type="button"
+                        id="authTabRegister"
+                        class="auth-tab"
+                        aria-selected="false"
+                    >
+                        <i class="bi bi-person-plus"></i>
+                        First-Time Registration
                     </button>
+
                 </div>
 
                 <!-- SIGN IN -->
                 <section id="authSignInPanel" class="auth-panel">
+
                     <form id="loginForm" novalidate>
 
                         <div class="auth-field">
-                            <label class="form-label" for="lgUser">Username / Email</label>
-                            <input type="text" class="form-control"
-                                id="lgUser" autocomplete="username"
-                                placeholder="Enter username or email" required>
+
+                            <label
+                                class="form-label"
+                                for="lgUser"
+                            >
+                                Username / Email
+                            </label>
+
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="lgUser"
+                                autocomplete="username"
+                                placeholder="Enter username or email"
+                                required
+                            >
+
                         </div>
 
                         <div class="auth-field">
-                            <label class="form-label" for="lgPass">Password</label>
+
+                            <label
+                                class="form-label"
+                                for="lgPass"
+                            >
+                                Password
+                            </label>
+
                             <div class="auth-pass">
-                                <input type="password" class="form-control"
-                                    id="lgPass" autocomplete="current-password"
-                                    placeholder="Enter password" required>
-                                <button type="button" class="auth-eye"
-                                    id="lgEye" aria-label="Show password">
+
+                                <input
+                                    type="password"
+                                    class="form-control"
+                                    id="lgPass"
+                                    autocomplete="current-password"
+                                    placeholder="Enter password"
+                                    required
+                                >
+
+                                <button
+                                    type="button"
+                                    class="auth-eye"
+                                    id="lgEye"
+                                    aria-label="Show password"
+                                >
                                     <i class="bi bi-eye"></i>
                                 </button>
+
                             </div>
+
                         </div>
 
                         <div class="auth-helper-row">
-                            <label class="auth-remember" for="lgRemember">
-                                <input type="checkbox" id="lgRemember">
+
+                            <label
+                                class="auth-remember"
+                                for="lgRemember"
+                            >
+                                <input
+                                    type="checkbox"
+                                    id="lgRemember"
+                                >
                                 <span>Remember me</span>
                             </label>
-                            <button type="button" class="auth-link-btn" id="forgotBtn">
+
+                            <button
+                                type="button"
+                                class="auth-link-btn"
+                                id="forgotBtn"
+                            >
                                 Forgot Password?
                             </button>
+
                         </div>
 
-                        <div class="auth-error" id="lgError" role="alert" hidden></div>
-                        <div class="auth-success" id="lgNotice" role="status" hidden></div>
+                        <div
+                            class="auth-error"
+                            id="lgError"
+                            role="alert"
+                            hidden
+                        ></div>
 
-                        <button type="submit" class="primary-btn auth-submit">
-                            <i class="bi bi-unlock"></i> Sign In
+                        <div
+                            class="auth-success"
+                            id="lgNotice"
+                            role="status"
+                            hidden
+                        ></div>
+
+                        <button
+                            type="submit"
+                            class="primary-btn auth-submit"
+                        >
+                            <i class="bi bi-unlock"></i>
+                            Sign In
                         </button>
+
                     </form>
+
                 </section>
 
                 <!-- FIRST-TIME REGISTRATION -->
-                <section id="authRegisterPanel" class="auth-panel" hidden>
+                <section
+                    id="authRegisterPanel"
+                    class="auth-panel"
+                    hidden
+                >
+
                     <form id="registerForm" novalidate>
 
                         <div class="auth-field">
-                            <label class="form-label" for="regName">Full Name</label>
-                            <input type="text" class="form-control"
-                                id="regName" autocomplete="name"
-                                placeholder="Your full name" minlength="2" required>
+
+                            <label
+                                class="form-label"
+                                for="regName"
+                            >
+                                Full Name
+                            </label>
+
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="regName"
+                                autocomplete="name"
+                                placeholder="Your full name"
+                                minlength="2"
+                                required
+                            >
+
                         </div>
 
                         <div class="auth-field">
-                            <label class="form-label" for="regUsername">Username / Email</label>
-                            <input type="text" class="form-control"
-                                id="regUsername" autocomplete="username"
-                                placeholder="Choose username or enter email" required>
+
+                            <label
+                                class="form-label"
+                                for="regUsername"
+                            >
+                                Username / Email
+                            </label>
+
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="regUsername"
+                                autocomplete="username"
+                                placeholder="Choose username or enter email"
+                                required
+                            >
+
                         </div>
 
                         <div class="auth-field-grid">
+
                             <div class="auth-field">
-                                <label class="form-label" for="regPassword">Password</label>
+
+                                <label
+                                    class="form-label"
+                                    for="regPassword"
+                                >
+                                    Password
+                                </label>
+
                                 <div class="auth-pass">
-                                    <input type="password" class="form-control"
-                                        id="regPassword" autocomplete="new-password"
-                                        minlength="8" placeholder="At least 8 characters" required>
-                                    <button type="button" class="auth-eye"
-                                        id="regEye" aria-label="Show password">
+
+                                    <input
+                                        type="password"
+                                        class="form-control"
+                                        id="regPassword"
+                                        autocomplete="new-password"
+                                        minlength="8"
+                                        placeholder="At least 8 characters"
+                                        required
+                                    >
+
+                                    <button
+                                        type="button"
+                                        class="auth-eye"
+                                        id="regEye"
+                                        aria-label="Show password"
+                                    >
                                         <i class="bi bi-eye"></i>
                                     </button>
+
                                 </div>
+
                             </div>
 
                             <div class="auth-field">
-                                <label class="form-label" for="regConfirm">Confirm Password</label>
-                                <input type="password" class="form-control"
-                                    id="regConfirm" autocomplete="new-password"
-                                    minlength="8" placeholder="Repeat password" required>
+
+                                <label
+                                    class="form-label"
+                                    for="regConfirm"
+                                >
+                                    Confirm Password
+                                </label>
+
+                                <input
+                                    type="password"
+                                    class="form-control"
+                                    id="regConfirm"
+                                    autocomplete="new-password"
+                                    minlength="8"
+                                    placeholder="Repeat password"
+                                    required
+                                >
+
                             </div>
+
                         </div>
 
                         <div class="auth-field">
-                            <label class="form-label" for="regRole">Register as</label>
-                            <select class="form-select" id="regRole" required>
-                                <option value="Parent / Student">Parent / Student</option>
-                                <option value="Teacher">Teacher</option>
+
+                            <label
+                                class="form-label"
+                                for="regRole"
+                            >
+                                Register as
+                            </label>
+
+                            <select
+                                class="form-select"
+                                id="regRole"
+                                required
+                            >
+                                <option value="Parent / Student">
+                                    Parent / Student
+                                </option>
+                                <option value="Teacher">
+                                    Teacher
+                                </option>
                             </select>
+
                             <small class="auth-field-note">
-                                Public registration mein Admin aur Principal roles available nahi hain.
+                                Administrator and Principal accounts are created by the school administration.
                             </small>
+
                         </div>
 
-                        <div id="regParentFields" class="auth-role-fields">
+                        <div
+                            id="regParentFields"
+                            class="auth-role-fields"
+                        >
+
                             <div class="auth-field">
-                                <label class="form-label" for="regChildName">Child Name (roster ke mutabiq)</label>
-                                <input type="text" class="form-control"
-                                    id="regChildName" placeholder="Student's full name" required>
+
+                                <label
+                                    class="form-label"
+                                    for="regChildName"
+                                >
+                                    Child Name (as listed in student records)
+                                </label>
+
+                                <input
+                                    type="text"
+                                    class="form-control"
+                                    id="regChildName"
+                                    placeholder="Student's full name"
+                                    required
+                                >
+
                             </div>
+
                             <div class="auth-field">
-                                <label class="form-label" for="regChildClass">Child Class</label>
-                                <select class="form-select" id="regChildClass" required>
+
+                                <label
+                                    class="form-label"
+                                    for="regChildClass"
+                                >
+                                    Child Class
+                                </label>
+
+                                <select
+                                    class="form-select"
+                                    id="regChildClass"
+                                    required
+                                >
                                     ${classOptions}
                                 </select>
+
                             </div>
+
                         </div>
 
-                        <div id="regTeacherFields" class="auth-role-fields" hidden>
+                        <div
+                            id="regTeacherFields"
+                            class="auth-role-fields"
+                            hidden
+                        >
+
                             <div class="auth-field-grid">
+
                                 <div class="auth-field">
-                                    <label class="form-label" for="regTeacherClass">Assigned Class</label>
-                                    <select class="form-select" id="regTeacherClass" disabled>
+
+                                    <label
+                                        class="form-label"
+                                        for="regTeacherClass"
+                                    >
+                                        Assigned Class
+                                    </label>
+
+                                    <select
+                                        class="form-select"
+                                        id="regTeacherClass"
+                                        disabled
+                                    >
                                         ${classOptions}
                                     </select>
+
                                 </div>
+
                                 <div class="auth-field">
-                                    <label class="form-label" for="regTeacherSubject">Assigned Subject</label>
-                                    <select class="form-select" id="regTeacherSubject" disabled>
+
+                                    <label
+                                        class="form-label"
+                                        for="regTeacherSubject"
+                                    >
+                                        Assigned Subject
+                                    </label>
+
+                                    <select
+                                        class="form-select"
+                                        id="regTeacherSubject"
+                                        disabled
+                                    >
                                         ${subjectOptions}
                                     </select>
+
                                 </div>
+
                             </div>
+
                             <small class="auth-field-note">
-                                Registration se teacher ko Subject Teacher access milega.
-                                Class Teacher access Administrator, Teacher Assignments mein set karega.
+                                Registration creates a Subject Teacher assignment.
+                                Class Teacher access is configured by an Administrator in Teacher Assignments.
                             </small>
+
                         </div>
 
-                        <div class="auth-error" id="regError" role="alert" hidden></div>
-                        <div class="auth-success" id="regSuccess" role="status" hidden></div>
+                        <div
+                            class="auth-error"
+                            id="regError"
+                            role="alert"
+                            hidden
+                        ></div>
 
-                        <button type="submit" class="primary-btn auth-submit">
-                            <i class="bi bi-person-check"></i> Create Account
+                        <div
+                            class="auth-success"
+                            id="regSuccess"
+                            role="status"
+                            hidden
+                        ></div>
+
+                        <button
+                            type="submit"
+                            class="primary-btn auth-submit"
+                        >
+                            <i class="bi bi-person-check"></i>
+                            Create Account
                         </button>
+
                     </form>
+
                 </section>
 
-                <div class="auth-divider"><span>Demo accounts · 1-click fill</span></div>
-                <div class="auth-demo">${demoBtns}</div>
-
-                <p class="auth-footnote">
-                    Demo accounts are for local testing. Real deployment ke liye
-                    server-side authentication zaroori hogi.
-                </p>
             </div>
 
-            <div class="auth-forgot-backdrop" id="authForgotBox" hidden>
-                <div class="auth-forgot-card" role="dialog"
-                    aria-modal="true" aria-labelledby="authForgotTitle">
-                    <button type="button" class="auth-forgot-close"
-                        id="forgotClose" aria-label="Close">&times;</button>
-                    <div class="auth-forgot-icon"><i class="bi bi-key"></i></div>
-                    <h4 id="authForgotTitle">Account Recovery</h4>
+            <div
+                class="auth-forgot-backdrop"
+                id="authForgotBox"
+                hidden
+            >
+
+                <div
+                    class="auth-forgot-card"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="authForgotTitle"
+                >
+
+                    <button
+                        type="button"
+                        class="auth-forgot-close"
+                        id="forgotClose"
+                        aria-label="Close"
+                    >
+                        &times;
+                    </button>
+
+                    <div class="auth-forgot-icon">
+                        <i class="bi bi-key"></i>
+                    </div>
+
+                    <h4 id="authForgotTitle">
+                        Account Recovery
+                    </h4>
+
                     <p>
-                        Apna registered username/email enter karein.
-                        Password yahan display nahi kiya jayega.
+                        Enter your registered username or email address.
                     </p>
-                    <label class="form-label" for="forgotUser">Username / Email</label>
-                    <input type="text" class="form-control"
-                        id="forgotUser" placeholder="Registered username/email">
-                    <div id="forgotResult" class="auth-forgot-result" hidden></div>
-                    <button type="button" class="primary-btn auth-submit" id="forgotLookup">
+
+                    <label
+                        class="form-label"
+                        for="forgotUser"
+                    >
+                        Username / Email
+                    </label>
+
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="forgotUser"
+                        placeholder="Enter your username or email"
+                    >
+
+                    <div
+                        id="forgotResult"
+                        class="auth-forgot-result"
+                        hidden
+                    ></div>
+
+                    <button
+                        type="button"
+                        class="primary-btn auth-submit"
+                        id="forgotLookup"
+                    >
                         Find Account
                     </button>
+
                 </div>
+
             </div>
+
         `;
 
         document.body.appendChild(screen);
 
         const $ = id => document.getElementById(id);
+
         const loginForm = $("loginForm");
+
         const registerForm = $("registerForm");
+
         const loginError = $("lgError");
+
         const regError = $("regError");
+
         const regSuccess = $("regSuccess");
 
         function setTab(tab) {
+
             const signIn = tab === "signin";
 
             $("authSignInPanel").hidden = !signIn;
+
             $("authRegisterPanel").hidden = signIn;
 
-            $("authTabSignIn").classList.toggle("active", signIn);
-            $("authTabRegister").classList.toggle("active", !signIn);
-            $("authTabSignIn").setAttribute("aria-selected", String(signIn));
-            $("authTabRegister").setAttribute("aria-selected", String(!signIn));
+            $("authTabSignIn").classList.toggle(
+                "active",
+                signIn
+            );
+
+            $("authTabRegister").classList.toggle(
+                "active",
+                !signIn
+            );
+
+            $("authTabSignIn").setAttribute(
+                "aria-selected",
+                String(signIn)
+            );
+
+            $("authTabRegister").setAttribute(
+                "aria-selected",
+                String(!signIn)
+            );
 
             loginError.hidden = true;
+
             regError.hidden = true;
+
             regSuccess.hidden = true;
         }
 
         function showLoginError(message) {
+
             loginError.textContent = message;
+
             loginError.hidden = false;
+
             $("lgNotice").hidden = true;
         }
 
         function showRegisterError(message) {
+
             regError.textContent = message;
+
             regError.hidden = false;
+
             regSuccess.hidden = true;
         }
 
+        // ---------- Inline Field Validation ----------
+
+        function showFieldError(fieldId, message) {
+
+            const control = $(fieldId);
+
+            if (!control) return;
+
+            const field =
+                control.closest(".auth-field") ||
+                control.parentElement;
+
+            let error = field.querySelector(
+                `[data-field-error-for="${fieldId}"]`
+            );
+
+            if (!error) {
+
+                error = document.createElement("small");
+
+                error.className = "auth-field-error";
+
+                error.dataset.fieldErrorFor = fieldId;
+
+                const wrapper = control.closest(".auth-pass");
+
+                (wrapper || control).insertAdjacentElement(
+                    "afterend",
+                    error
+                );
+            }
+
+            error.textContent = message || "";
+
+            error.hidden = !message;
+
+            control.classList.toggle(
+                "is-invalid",
+                Boolean(message)
+            );
+
+            control.setAttribute(
+                "aria-invalid",
+                String(Boolean(message))
+            );
+        }
+
+        function validateFormFields(form) {
+
+            let firstInvalid = null;
+
+            form.querySelectorAll(
+                "input, select, textarea"
+            ).forEach(control => {
+
+                if (
+                    control.disabled ||
+                    control.type === "hidden" ||
+                    control.type === "button" ||
+                    control.type === "submit"
+                ) {
+                    return;
+                }
+
+                const isVisible = Boolean(
+                    control.offsetWidth ||
+                    control.offsetHeight ||
+                    control.getClientRects().length
+                );
+
+                if (!isVisible) return;
+
+                let message = "";
+
+                if (
+                    control.required &&
+                    !String(control.value || "").trim()
+                ) {
+                    message = "This field is required.";
+
+                } else if (
+                    control.validity &&
+                    control.validity.typeMismatch
+                ) {
+                    message = "Enter a valid value.";
+
+                } else if (
+                    control.validity &&
+                    control.validity.tooShort
+                ) {
+                    message =
+                        `Enter at least ${control.minLength} characters.`;
+
+                } else if (
+                    control.validity &&
+                    control.validity.patternMismatch
+                ) {
+                    message = "Use the required format.";
+                }
+
+                showFieldError(control.id, message);
+
+                if (message && !firstInvalid) {
+                    firstInvalid = control;
+                }
+
+            });
+
+            if (firstInvalid) {
+                firstInvalid.focus();
+            }
+
+            return !firstInvalid;
+        }
+
+        function clearFormFieldErrors(form) {
+
+            form.querySelectorAll(".auth-field-error")
+                .forEach(error => {
+                    error.textContent = "";
+                    error.hidden = true;
+                });
+
+            form.querySelectorAll(".is-invalid")
+                .forEach(control => {
+                    control.classList.remove("is-invalid");
+                    control.removeAttribute("aria-invalid");
+                });
+        }
+
+        [loginForm, registerForm].forEach(form => {
+
+            form.addEventListener("input", event => {
+
+                const control = event.target;
+
+                if (!control.id) return;
+
+                const err = form.querySelector(
+                    `[data-field-error-for="${control.id}"]`
+                );
+
+                if (!err) return;
+
+                let message =
+                    control.required &&
+                    !String(control.value || "").trim()
+                        ? "This field is required."
+                        : "";
+
+                if (
+                    !message &&
+                    control.validity &&
+                    control.validity.tooShort
+                ) {
+                    message =
+                        `Enter at least ${control.minLength} characters.`;
+                }
+
+                if (
+                    !message &&
+                    control.validity &&
+                    control.validity.typeMismatch
+                ) {
+                    message = "Enter a valid value.";
+                }
+
+                showFieldError(control.id, message);
+
+            });
+
+        });
+
         function togglePassword(inputId, button) {
+
             const input = $(inputId);
+
             const show = input.type === "password";
 
             input.type = show ? "text" : "password";
-            button.innerHTML = `<i class="bi ${show ? "bi-eye-slash" : "bi-eye"}"></i>`;
-            button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+
+            button.innerHTML = `
+                <i class="bi ${
+                    show ? "bi-eye-slash" : "bi-eye"
+                }"></i>
+            `;
+
+            button.setAttribute(
+                "aria-label",
+                show ? "Hide password" : "Show password"
+            );
         }
 
         function updateRegistrationRoleFields() {
-            const isTeacher = $("regRole").value === "Teacher";
+
+            const isTeacher =
+                $("regRole").value === "Teacher";
 
             $("regParentFields").hidden = isTeacher;
+
             $("regTeacherFields").hidden = !isTeacher;
 
-            [ $("regChildName"), $("regChildClass") ].forEach(control => {
+            [
+                $("regChildName"),
+                $("regChildClass")
+            ].forEach(control => {
+
                 control.disabled = isTeacher;
+
                 control.required = !isTeacher;
+
             });
 
-            [ $("regTeacherClass"), $("regTeacherSubject") ].forEach(control => {
+            [
+                $("regTeacherClass"),
+                $("regTeacherSubject")
+            ].forEach(control => {
+
                 control.disabled = !isTeacher;
+
                 control.required = isTeacher;
+
             });
         }
 
-        function createTeacherAssignment(user, className, subject) {
+        function createTeacherAssignment(
+            user,
+            className,
+            subject
+        ) {
 
             const record = {
+
                 teacherId: Number(user.id),
+
                 teacherName: user.name,
+
                 className: String(className),
+
                 subject: String(subject),
+
                 classTeacher: false
+
             };
 
             if (
                 window.TeacherAssignmentStore &&
                 typeof window.TeacherAssignmentStore.add === "function"
             ) {
-                const result = window.TeacherAssignmentStore.add(record);
+
+                const result =
+                    window.TeacherAssignmentStore.add(record);
 
                 if (!result || !result.ok) {
+
                     throw new Error(
                         result && result.message ||
-                        "Teacher assignment save nahi hui."
+                        "Teacher assignment could not be saved."
                     );
                 }
 
             } else {
+
                 let rows = [];
 
                 try {
-                    const raw = localStorage.getItem("edumanage_teacher_assignments");
+
+                    const raw = localStorage.getItem(
+                        "edumanage_teacher_assignments"
+                    );
+
                     rows = raw ? JSON.parse(raw) : [];
+
                 } catch (error) {
                     rows = [];
                 }
 
-                if (!Array.isArray(rows)) rows = [];
+                if (!Array.isArray(rows)) {
+                    rows = [];
+                }
 
                 const duplicate = rows.some(row =>
+
                     Number(row.teacherId) === Number(user.id) &&
-                    normalizedClass(row.className) === normalizedClass(className) &&
+
+                    normalizedClass(row.className) ===
+                        normalizedClass(className) &&
+
                     String(row.subject || "").trim().toLowerCase() ===
                         String(subject).trim().toLowerCase()
+
                 );
 
                 if (duplicate) {
-                    throw new Error("Yeh class/subject assignment pehle se maujood hai.");
+
+                    throw new Error(
+                        "This class and subject assignment already exists."
+                    );
                 }
 
                 const nextId = rows.reduce(
-                    (max, row) => Math.max(max, Number(row.id) || 0),
+                    (max, row) =>
+                        Math.max(max, Number(row.id) || 0),
                     0
                 ) + 1;
 
-                rows.push({ id: nextId, ...record });
-                localStorage.setItem("edumanage_teacher_assignments", JSON.stringify(rows));
+                rows.push({
+                    id: nextId,
+                    ...record
+                });
+
+                localStorage.setItem(
+                    "edumanage_teacher_assignments",
+                    JSON.stringify(rows)
+                );
             }
 
             user.assignedClasses = [String(className)];
 
-            if (window.UserStore && typeof window.UserStore.save === "function") {
+            if (
+                window.UserStore &&
+                typeof window.UserStore.save === "function"
+            ) {
                 window.UserStore.save();
             }
         }
 
-        $("authTabSignIn").addEventListener("click", () => setTab("signin"));
-        $("authTabRegister").addEventListener("click", () => setTab("register"));
-        $("regRole").addEventListener("change", updateRegistrationRoleFields);
+        $("authTabSignIn").addEventListener(
+            "click",
+            () => setTab("signin")
+        );
+
+        $("authTabRegister").addEventListener(
+            "click",
+            () => setTab("register")
+        );
+
+        $("regRole").addEventListener(
+            "change",
+            updateRegistrationRoleFields
+        );
 
         $("lgEye").addEventListener("click", function () {
             togglePassword("lgPass", this);
@@ -1205,71 +1975,134 @@
         // ---------- Sign In ----------
 
         loginForm.addEventListener("submit", function (event) {
+
             event.preventDefault();
 
-            const username = $("lgUser").value.trim();
-            const password = $("lgPass").value;
+            const username =
+                $("lgUser").value.trim();
+
+            const password =
+                $("lgPass").value;
 
             if (!username || !password) {
-                showLoginError("Username/email aur password dono enter karein.");
+
+                validateFormFields(loginForm);
+
+                showLoginError(
+                    "Enter both your username or email and password."
+                );
+
                 return;
             }
 
-            const user = window.UserStore.find(username, password);
+            const user =
+                window.UserStore.find(username, password);
 
             if (!user) {
-                showLoginError("Username/email ya password ghalat hai.");
+
+                showLoginError(
+                    "The username or password is incorrect."
+                );
+
                 return;
             }
 
             loginError.hidden = true;
+
             $("lgNotice").hidden = true;
 
             try {
+
                 if ($("lgRemember").checked) {
-                    localStorage.setItem(SESSION_KEY, String(user.id));
+
+                    localStorage.setItem(
+                        SESSION_KEY,
+                        String(user.id)
+                    );
+
                     sessionStorage.removeItem(SESSION_KEY);
+
                 } else {
-                    sessionStorage.setItem(SESSION_KEY, String(user.id));
+
+                    sessionStorage.setItem(
+                        SESSION_KEY,
+                        String(user.id)
+                    );
+
                     localStorage.removeItem(SESSION_KEY);
                 }
+
             } catch (error) {}
 
             enterApp(user, false);
 
             if (typeof window.logAudit === "function") {
+
                 window.logAudit(
                     "Login",
-                    user.name + " ne login kiya",
+                    user.name + " signed in",
                     user.name
                 );
             }
+
         });
 
         // ---------- Registration ----------
 
         registerForm.addEventListener("submit", function (event) {
+
             event.preventDefault();
 
             regError.hidden = true;
+
             regSuccess.hidden = true;
 
-            if (!registerForm.checkValidity()) {
+            if (
+                !registerForm.checkValidity() ||
+                !validateFormFields(registerForm)
+            ) {
+
                 registerForm.classList.add("was-validated");
+
+                validateFormFields(registerForm);
+
                 showRegisterError(
-                    "Tamam required fields complete karein. Password kam az kam 8 characters ka ho."
+                    "Complete the highlighted required fields. Passwords must contain at least 8 characters."
                 );
+
                 return;
             }
 
-            const name = $("regName").value.trim().replace(/\s+/g, " ");
-            const username = $("regUsername").value.trim().toLowerCase();
-            const password = $("regPassword").value;
-            const confirm = $("regConfirm").value;
-            const selectedRole = $("regRole").value;
+            const name = $("regName")
+                .value
+                .trim()
+                .replace(/\s+/g, " ");
+
+            const username = $("regUsername")
+                .value
+                .trim()
+                .toLowerCase();
+
+            const password =
+                $("regPassword").value;
+
+            const confirm =
+                $("regConfirm").value;
+
+            const selectedRole =
+                $("regRole").value;
 
             if (name.length < 2) {
-                showRegisterError("Full Name kam az kam 2 characters ka hona chahiye.");
+
+                showFieldError(
+                    "regName",
+                    "Enter a full name with at least 2 characters."
+                );
+
+                showRegisterError(
+                    "Please review the highlighted field."
+                );
+
                 return;
             }
 
@@ -1278,84 +2111,170 @@
                 /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username);
 
             if (!validUsername) {
-                showRegisterError(
-                    "Username 3–40 characters ka rakhein ya valid email enter karein."
+
+                showFieldError(
+                    "regUsername",
+                    "Enter a username with 3–40 characters or a valid email address."
                 );
+
+                showRegisterError(
+                    "Please review the highlighted field."
+                );
+
                 return;
             }
 
             if (password.length < 8) {
-                showRegisterError("Password kam az kam 8 characters ka rakhein.");
+
+                showFieldError(
+                    "regPassword",
+                    "Use a password with at least 8 characters."
+                );
+
+                showRegisterError(
+                    "Please review the highlighted field."
+                );
+
                 return;
             }
 
             if (password !== confirm) {
-                showRegisterError("Password aur Confirm Password match nahi karte.");
+
+                showFieldError("regPassword", "");
+
+                showFieldError(
+                    "regConfirm",
+                    "Passwords do not match."
+                );
+
+                showRegisterError(
+                    "Please review the highlighted field."
+                );
+
                 return;
             }
 
-            if (!["Parent / Student", "Teacher"].includes(selectedRole)) {
+            if (
+                !["Parent / Student", "Teacher"].includes(selectedRole)
+            ) {
+
                 showRegisterError(
-                    "Public registration mein sirf Parent / Student ya Teacher allowed hai."
+                    "Public registration is limited to Parent / Student and Teacher accounts."
                 );
+
                 return;
             }
 
             const duplicate = window.UserStore.list().some(user =>
-                String(user.username || "").trim().toLowerCase() === username
+
+                String(user.username || "")
+                    .trim()
+                    .toLowerCase() === username
+
             );
 
             if (duplicate) {
+
                 showRegisterError(
-                    "Yeh username/email pehle se registered hai. Doosra username use karein."
+                    "This username or email is already registered. Choose another one."
                 );
+
                 return;
             }
 
             const userRecord = {
+
                 name: name,
+
                 username: username,
+
                 password: password,
+
                 phone: "",
+
                 role: selectedRole,
+
                 assignedClasses: []
+
             };
 
             let teacherClass = "";
+
             let teacherSubject = "";
 
             if (selectedRole === "Parent / Student") {
 
-                const childName = $("regChildName").value.trim().replace(/\s+/g, " ");
-                const childClass = $("regChildClass").value;
+                const childName = $("regChildName")
+                    .value
+                    .trim()
+                    .replace(/\s+/g, " ");
+
+                const childClass =
+                    $("regChildClass").value;
 
                 const matches = sourceStudents().filter(student =>
-                    String(student.name || "").trim().toLowerCase() ===
-                        childName.toLowerCase() &&
+
+                    String(student.name || "")
+                        .trim()
+                        .toLowerCase() === childName.toLowerCase() &&
+
                     matchesClass(student.cls, childClass)
+
                 );
 
                 if (matches.length !== 1) {
-                    showRegisterError(
+
+                    showFieldError(
+                        "regChildName",
                         matches.length > 1
-                            ? "Is naam aur class ke multiple students hain. Administrator se child record verify karwayein."
-                            : "Is exact Child Name aur Class ka student roster mein nahi mila. Naam/class verify karein."
+                            ? "Multiple students match this name and class."
+                            : "No matching student was found for this name and class."
                     );
+
+                    showFieldError(
+                        "regChildClass",
+                        "Confirm the student's class."
+                    );
+
+                    showRegisterError(
+                        "Please verify the child details with the school administrator."
+                    );
+
                     return;
                 }
 
                 const child = matches[0];
+
                 userRecord.childId = Number(child.id);
+
                 userRecord.childName = child.name;
+
                 userRecord.childClass = String(child.cls);
 
             } else {
 
-                teacherClass = $("regTeacherClass").value;
-                teacherSubject = $("regTeacherSubject").value;
+                teacherClass =
+                    $("regTeacherClass").value;
+
+                teacherSubject =
+                    $("regTeacherSubject").value;
 
                 if (!teacherClass || !teacherSubject) {
-                    showRegisterError("Teacher ke liye assigned class aur subject select karein.");
+
+                    showFieldError(
+                        "regTeacherClass",
+                        "Select an assigned class."
+                    );
+
+                    showFieldError(
+                        "regTeacherSubject",
+                        "Select an assigned subject."
+                    );
+
+                    showRegisterError(
+                        "Please complete the highlighted assignment fields."
+                    );
+
                     return;
                 }
 
@@ -1365,13 +2284,19 @@
             let createdUser = null;
 
             try {
-                createdUser = window.UserStore.add(userRecord);
+
+                createdUser =
+                    window.UserStore.add(userRecord);
 
                 if (!createdUser || !createdUser.id) {
-                    throw new Error("User account save nahi ho saka.");
+
+                    throw new Error(
+                        "The user account could not be saved."
+                    );
                 }
 
                 if (selectedRole === "Teacher") {
+
                     createTeacherAssignment(
                         createdUser,
                         teacherClass,
@@ -1386,35 +2311,52 @@
                     window.UserStore &&
                     typeof window.UserStore.remove === "function"
                 ) {
+
                     window.UserStore.remove(createdUser.id);
                 }
 
                 showRegisterError(
                     error.message ||
-                    "Account register nahi ho saka. Dobara koshish karein."
+                    "The account could not be registered. Please try again."
                 );
+
                 return;
             }
 
             registerForm.reset();
+
             registerForm.classList.remove("was-validated");
+
+            clearFormFieldErrors(registerForm);
+
             updateRegistrationRoleFields();
+
             setTab("signin");
 
             $("lgUser").value = username;
+
             $("lgPass").value = "";
+
             $("lgNotice").textContent =
-                "Account successfully create ho gaya. Ab apne username/email aur password se Sign In karein.";
+                "Your account has been created. Sign in with your username or email and password.";
+
             $("lgNotice").hidden = false;
+
         });
 
         // ---------- Forgot Password Helper ----------
 
         $("forgotBtn").addEventListener("click", function () {
-            $("forgotUser").value = $("lgUser").value.trim();
+
+            $("forgotUser").value =
+                $("lgUser").value.trim();
+
             $("forgotResult").hidden = true;
+
             $("authForgotBox").hidden = false;
+
             $("forgotUser").focus();
+
         });
 
         $("forgotClose").addEventListener("click", function () {
@@ -1422,72 +2364,47 @@
         });
 
         $("authForgotBox").addEventListener("click", function (event) {
-            if (event.target === this) this.hidden = true;
+            if (event.target === this) {
+                $("authForgotBox").hidden = true;
+            }
         });
 
         $("forgotLookup").addEventListener("click", function () {
 
-            const username = $("forgotUser").value.trim().toLowerCase();
-            const user = window.UserStore.list().find(row =>
-                String(row.username || "").trim().toLowerCase() === username
-            );
-
             const result = $("forgotResult");
+
             result.hidden = false;
-            result.textContent = user
-                ? "Account found: " + user.name + " (" + user.role +"). Password reset ke liye school administrator se rabta karein."
-                : "Is username/email ke saath koi account nahi mila. Spelling check karein.";
+
+            result.textContent =
+                "Agar account mojood hai to password reset instructions bhej di gayi hain.";
+
         });
 
-        // ---------- 1-click Demo Fill ----------
-
-        screen.querySelectorAll("[data-fill]").forEach(function (button) {
-
-            button.addEventListener("click", function () {
-
-                const user = window.UserStore.list().find(row =>
-                    String(row.username || "").trim().toLowerCase() ===
-                    String(button.dataset.fill || "").trim().toLowerCase()
-                );
-
-                if (!user) {
-                    setTab("signin");
-                    showLoginError(
-                        "Yeh demo user ab available nahi. Settings mein user list check karein."
-                    );
-                    return;
-                }
-
-                setTab("signin");
-                $("lgUser").value = user.username;
-                $("lgPass").value = user.password;
-                $("lgRemember").checked = false;
-                loginError.hidden = true;
-                $("lgNotice").hidden = true;
-            });
-        });
     }
 
     // ---------- Topbar User Chip ----------
 
     function buildUserChip(user) {
 
-        const old = document.getElementById("authUser");
+        const old =
+            document.getElementById("authUser");
 
         if (old) old.remove();
 
-        // Purana Demo Role dropdown agar kahin bacha ho.
-
-        const oldSwitch = document.getElementById("roleSwitch");
+        // Remove any legacy role-switch control.
+        const oldSwitch =
+            document.getElementById("roleSwitch");
 
         if (oldSwitch) oldSwitch.remove();
 
         const chip = document.createElement("div");
 
         chip.id = "authUser";
+
         chip.className = "auth-user";
 
         chip.innerHTML = `
+
             <div class="auth-avatar">
                 ${esc(initials(user.name))}
             </div>
@@ -1505,11 +2422,14 @@
             <button
                 class="auth-logout"
                 id="logoutBtn"
+                type="button"
                 title="Logout"
+                aria-label="Logout"
             >
-                <i class="bi bi-box-arrow-right"></i>
-                Logout
+                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                <span class="logout-label">Logout</span>
             </button>
+
         `;
 
         const topbar =
@@ -1536,37 +2456,47 @@
     function enterApp(user, restored) {
 
         window.AppConfig.currentUserId = user.id;
+
         window.AppConfig.currentUser = user.name;
+
         window.AppConfig.role = user.role;
 
         window.AppConfig.currentUserData = {
+
             id: user.id,
+
             name: user.name,
+
             username: user.username,
+
             role: user.role,
 
             childId: user.childId,
+
             childName: user.childName,
+
             childClass: user.childClass,
 
             assignedClasses:
                 Array.isArray(user.assignedClasses)
                     ? user.assignedClasses.slice()
                     : []
+
         };
 
-        const screen = document.getElementById("loginScreen");
+        const screen =
+            document.getElementById("loginScreen");
 
-        if (screen) screen.hidden = true;
+        if (screen) {
+            screen.hidden = true;
+        }
 
         document.body.classList.remove("auth-locked");
 
         buildUserChip(user);
 
-        // roles.js sidebar access.
-
+        // Apply sidebar access and send the user to the assigned role home page.
         if (typeof window.applyRoleAccess === "function") {
-
             window.applyRoleAccess(user.role, true);
         }
     }
@@ -1576,42 +2506,41 @@
     function logout() {
 
         if (typeof window.logAudit === "function") {
+
             window.logAudit(
                 "Login",
-                window.AppConfig.currentUser + " ne logout kiya"
+                window.AppConfig.currentUser + " signed out"
             );
         }
 
         try {
+
             sessionStorage.removeItem(SESSION_KEY);
+
             localStorage.removeItem(SESSION_KEY);
+
         } catch (error) {}
 
         window.AppConfig.currentUserId = null;
+
         window.AppConfig.currentUser = "";
+
         window.AppConfig.role = "";
+
         window.AppConfig.currentUserData = null;
 
-        const chip = document.getElementById("authUser");
+        const chip =
+            document.getElementById("authUser");
+
         if (chip) chip.remove();
 
         document.body.classList.add("auth-locked");
 
-        const screen = document.getElementById("loginScreen");
-
-        document.getElementById("lgUser").value = "";
-        document.getElementById("lgPass").value = "";
-        document.getElementById("lgError").hidden = true;
-
-        if (document.getElementById("lgNotice")) {
-            document.getElementById("lgNotice").hidden = true;
-        }
-
-        if (document.getElementById("lgRemember")) {
-            document.getElementById("lgRemember").checked = false;
-        }
-
-        screen.hidden = false;
+        // Reload the application after removing both session tokens.
+        // Persistent school records are intentionally preserved.
+        window.location.replace(
+            window.location.pathname + window.location.search
+        );
     }
 
     // ---------- Start / Restore Session ----------
@@ -1623,11 +2552,15 @@
         let uid = null;
 
         try {
+
             const storedId =
                 sessionStorage.getItem(SESSION_KEY) ||
                 localStorage.getItem(SESSION_KEY);
 
-            uid = storedId ? Number(storedId) : null;
+            uid = storedId
+                ? Number(storedId)
+                : null;
+
         } catch (error) {}
 
         const user = uid
@@ -1639,18 +2572,28 @@
             document.getElementById("loginScreen").hidden = true;
 
             if (document.readyState === "complete") {
+
                 enterApp(user, true);
+
             } else {
-                window.addEventListener("load", function () {
-                    enterApp(user, true);
-                }, { once: true });
+
+                window.addEventListener(
+                    "load",
+                    function () {
+                        enterApp(user, true);
+                    },
+                    { once: true }
+                );
             }
 
         } else if (uid) {
 
             try {
+
                 sessionStorage.removeItem(SESSION_KEY);
+
                 localStorage.removeItem(SESSION_KEY);
+
             } catch (error) {}
         }
     }

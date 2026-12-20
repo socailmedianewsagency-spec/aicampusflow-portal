@@ -12,8 +12,110 @@ document.addEventListener("DOMContentLoaded", function () {
     const sidebar =
         document.getElementById("sidebar");
 
-    // Dashboard ka original HTML save kar lo.
+    // Preserve the dashboard shell supplied by index.html.
+    document.title = "AI Campus Flow";
     const dashboardHTML = pageContent.innerHTML;
+
+    // Keep audit activity available across reloads for the dashboard and audit log.
+    const AUDIT_STORAGE_KEY = "aicampusflow_audit_log";
+
+    try {
+        const storedAudit = JSON.parse(
+            localStorage.getItem(AUDIT_STORAGE_KEY) || "[]"
+        );
+
+        if (Array.isArray(storedAudit)) {
+            window.AuditLog = storedAudit
+                .concat(Array.isArray(window.AuditLog) ? window.AuditLog : [])
+                .slice(0, 300);
+        }
+
+    } catch (error) {
+        window.AuditLog = window.AuditLog || [];
+    }
+
+    if (
+        typeof window.logAudit === "function" &&
+        !window.logAudit.__aicampusflowPersistent
+    ) {
+
+        const originalLogAudit = window.logAudit;
+
+        const wrappedLogAudit = function () {
+
+            const result = originalLogAudit.apply(this, arguments);
+
+            try {
+                localStorage.setItem(
+                    AUDIT_STORAGE_KEY,
+                    JSON.stringify((window.AuditLog || []).slice(0, 300))
+                );
+            } catch (error) {
+                console.warn("Audit log could not be persisted.", error);
+            }
+
+            return result;
+        };
+
+        wrappedLogAudit.__aicampusflowPersistent = true;
+        window.logAudit = wrappedLogAudit;
+    }
+
+    // ---------- Pakistan Time Helpers ----------
+
+    function karachiDateParts(date) {
+
+        return new Intl.DateTimeFormat("en-GB", {
+
+            timeZone: "Asia/Karachi",
+
+            year: "numeric",
+
+            month: "2-digit",
+
+            day: "2-digit",
+
+            hour: "2-digit",
+
+            hourCycle: "h23"
+
+        }).formatToParts(date || new Date()).reduce((out, part) => {
+
+            if (part.type !== "literal") {
+                out[part.type] = part.value;
+            }
+
+            return out;
+
+        }, {});
+    }
+
+    function karachiDateKey(date) {
+
+        const p = karachiDateParts(date);
+
+        return `${p.year}-${p.month}-${p.day}`;
+    }
+
+    function updateDateDisplay() {
+
+        const dateNode =
+            document.getElementById("currentDate");
+
+        if (!dateNode) return;
+
+        dateNode.textContent = new Intl.DateTimeFormat("en-GB", {
+
+            timeZone: "Asia/Karachi",
+
+            day: "2-digit",
+
+            month: "short",
+
+            year: "numeric"
+
+        }).format(new Date());
+    }
 
     // ---------- Dynamic Dashboard Greeting ----------
 
@@ -33,38 +135,621 @@ document.addEventListener("DOMContentLoaded", function () {
                 : role || "User"
         );
 
-        const heading =
-            pageContent.querySelector(".welcome-section h2");
+        const hour = Number(
+            karachiDateParts(new Date()).hour || 0
+        );
+
+        const greeting =
+            hour < 12
+                ? "Good Morning"
+                : hour < 17
+                    ? "Good Afternoon"
+                    : "Good Evening";
+
+        const heading = pageContent.querySelector(
+            "#dashboardGreeting, .welcome-section h2"
+        );
 
         if (heading) {
-            heading.textContent =
-                "Good Morning, " + displayName + "!";
+            heading.textContent = `${greeting}, ${displayName}!`;
+        }
+
+        const subtitle = pageContent.querySelector(
+            "#dashboardGreetingSubtitle"
+        );
+
+        if (subtitle) {
+            subtitle.textContent =
+                "Here is your school's current overview.";
         }
     }
 
     window.refreshDashboardGreeting =
         updateDashboardGreeting;
 
-    // ---------- Date ----------
+    // ---------- Dynamic Dashboard Metrics ----------
 
-    document.getElementById("currentDate").textContent =
-        new Date().toLocaleDateString(
-            "en-PK",
-            {
-                day: "numeric",
-                month: "short",
-                year: "numeric"
+    function currency(value) {
+        return "Rs. " +
+            Math.round(Number(value) || 0).toLocaleString("en-PK");
+    }
+
+    function getDashboardMetrics() {
+
+        let studentRows = [];
+
+        try {
+
+            studentRows = typeof window.getStudents === "function"
+                ? window.getStudents()
+                : (
+                    typeof window.__getAllStudents === "function"
+                        ? window.__getAllStudents()
+                        : []
+                );
+
+        } catch (error) {
+            studentRows = [];
+        }
+
+        if (!Array.isArray(studentRows)) {
+            studentRows = [];
+        }
+
+        // Teachers: use the module API when available, then UserStore.
+        let teacherRows = [];
+
+        try {
+
+            if (typeof window.getTeachers === "function") {
+
+                teacherRows = window.getTeachers() || [];
+
+            } else if (
+                window.UserStore &&
+                typeof window.UserStore.list === "function"
+            ) {
+
+                teacherRows = window.UserStore.list().filter(
+                    user =>
+                        String(user.role || "").toLowerCase() === "teacher"
+                );
             }
-        );
 
-    // ---------- Mobile Sidebar ----------
+        } catch (error) {
+            teacherRows = [];
+        }
 
-    document.getElementById("menuToggle")
-        .addEventListener("click", function () {
+        if (!Array.isArray(teacherRows)) {
+            teacherRows = [];
+        }
 
-            sidebar.classList.toggle("show");
+        // Attendance records.
+        let attendanceRows = [];
+
+        try {
+
+            if (typeof window.getAttendanceRecords === "function") {
+
+                attendanceRows = window.getAttendanceRecords() || [];
+
+            } else {
+
+                const raw = JSON.parse(
+                    localStorage.getItem("edumanage_attendance_records") || "{}"
+                );
+
+                attendanceRows = Object.entries(raw).map(([id, value]) => ({
+
+                    studentId: Number(id),
+
+                    status:
+                        typeof value === "string"
+                            ? value
+                            : value && value.status,
+
+                    date:
+                        value && typeof value === "object"
+                            ? value.date
+                            : ""
+
+                }));
+            }
+
+        } catch (error) {
+            attendanceRows = [];
+        }
+
+        if (!Array.isArray(attendanceRows)) {
+            attendanceRows = [];
+        }
+
+        const todayKey = karachiDateKey(new Date());
+
+        const utcTodayKey =
+            new Date().toISOString().slice(0, 10);
+
+        const attendanceToday = attendanceRows.filter(row => {
+
+            const rowDate = String(
+                row.date || row.attendanceDate || ""
+            ).slice(0, 10);
+
+            return rowDate === todayKey || rowDate === utcTodayKey;
+        });
+
+        const attendanceByStudent = new Map();
+
+        attendanceToday.forEach(row => {
+
+            const id = Number(
+                row.studentId != null
+                    ? row.studentId
+                    : row.id
+            );
+
+            if (id) {
+                attendanceByStudent.set(
+                    id,
+                    String(row.status || "").toLowerCase()
+                );
+            }
+        });
+
+        let present = 0;
+        let absent = 0;
+        let leave = 0;
+
+        studentRows.forEach(student => {
+
+            const status =
+                attendanceByStudent.get(Number(student.id));
+
+            if (status === "present") {
+                present++;
+            } else if (status === "absent") {
+                absent++;
+            } else if (status === "leave" || status === "on leave") {
+                leave++;
+            }
 
         });
+
+        const marked = present + absent + leave;
+
+        const attendancePct = marked
+            ? Math.round((present / marked) * 100)
+            : 0;
+
+        // Current fee records and student fee statuses.
+        let feeRows = [];
+
+        try {
+
+            feeRows = typeof window.getFeeRecords === "function"
+                ? window.getFeeRecords() || []
+                : [];
+
+        } catch (error) {
+            feeRows = [];
+        }
+
+        if (!Array.isArray(feeRows)) {
+            feeRows = [];
+        }
+
+        const feeByStudent = new Map(
+            feeRows.map(row => [
+                Number(row.studentId),
+                row
+            ])
+        );
+
+        let pendingFees = 0;
+        let pendingFeeCount = 0;
+
+        studentRows.forEach(student => {
+
+            const feeRecord =
+                feeByStudent.get(Number(student.id));
+
+            const status = String(
+                student.fee ||
+                (feeRecord && feeRecord.status) ||
+                "Pending"
+            ).toLowerCase();
+
+            if (status !== "paid" && status !== "received") {
+
+                const amount =
+                    Number(feeRecord && feeRecord.amount) ||
+                    (
+                        typeof window.monthlyFee === "function"
+                            ? Number(window.monthlyFee(student.cls)) || 0
+                            : 0
+                    );
+
+                pendingFees += amount;
+                pendingFeeCount++;
+            }
+
+        });
+
+        // Admission inquiries.
+        let inquiries = [];
+
+        try {
+
+            inquiries = typeof window.getInquiries === "function"
+                ? window.getInquiries() || []
+                : [];
+
+        } catch (error) {
+            inquiries = [];
+        }
+
+        if (!Array.isArray(inquiries)) {
+            inquiries = [];
+        }
+
+        const contacted = inquiries.filter(item =>
+
+            /contact|replied|converted|admitted/i.test(
+                String(item.status || item.followUpStatus || "")
+            )
+
+        ).length;
+
+        return {
+
+            totalStudents: studentRows.length,
+
+            totalTeachers: teacherRows.length,
+
+            present,
+
+            absent,
+
+            leave,
+
+            marked,
+
+            attendancePct,
+
+            pendingFees,
+
+            pendingFeeCount,
+
+            inquiryCount: inquiries.length,
+
+            contacted
+
+        };
+    }
+
+    // ---------- Recent Activities ----------
+
+    function renderRecentActivities() {
+
+        const host =
+            document.getElementById("recentActivitiesList");
+
+        if (!host) return;
+
+        const auditRows = Array.isArray(window.AuditLog)
+            ? window.AuditLog.slice(0, 5)
+            : [];
+
+        if (!auditRows.length) {
+
+            host.innerHTML = `
+                <p class="text-secondary mb-0">
+                    No recent activity has been recorded.
+                </p>
+            `;
+
+            return;
+        }
+
+        host.innerHTML = auditRows.map(function (entry, index) {
+
+            const moduleName =
+                String(entry.module || "Activity");
+
+            const action =
+                String(entry.action || "");
+
+            const timeValue =
+                entry.time instanceof Date
+                    ? entry.time
+                    : new Date(entry.time || Date.now());
+
+            const timeText = Number.isNaN(timeValue.getTime())
+                ? ""
+                : timeValue.toLocaleTimeString("en-GB", {
+                    timeZone: "Asia/Karachi",
+                    hour: "2-digit",
+                    minute: "2-digit"
+                });
+
+            const icon =
+                /fee|payment/i.test(moduleName)
+                    ? "bi-cash-stack"
+                    : /student|admission/i.test(moduleName)
+                        ? "bi-person-plus"
+                        : /complaint/i.test(moduleName)
+                            ? "bi-chat-left-text"
+                            : "bi-activity";
+
+            return `
+                <div class="activity-item">
+
+                    <div class="activity-icon ${
+                        index % 2 ? "green" : "blue"
+                    }">
+                        <i class="bi ${icon}"></i>
+                    </div>
+
+                    <div>
+                        <strong>${esc(moduleName)}</strong>
+                        <p>${esc(action)}</p>
+                    </div>
+
+                    <span>${esc(timeText)}</span>
+
+                </div>
+            `;
+
+        }).join("");
+    }
+
+    function updateDashboardMetrics() {
+
+        const metrics = getDashboardMetrics();
+
+        const setText = (id, value) => {
+
+            const node = document.getElementById(id);
+
+            if (node) {
+                node.textContent = value;
+            }
+
+        };
+
+        setText(
+            "dashTotalStudents",
+            metrics.totalStudents.toLocaleString("en-PK")
+        );
+
+        setText(
+            "dashPresentToday",
+            metrics.present.toLocaleString("en-PK")
+        );
+
+        setText(
+            "dashTotalTeachers",
+            metrics.totalTeachers.toLocaleString("en-PK")
+        );
+
+        setText(
+            "dashPendingFees",
+            currency(metrics.pendingFees)
+        );
+
+        setText(
+            "dashStudentsCaption",
+            "Current student records"
+        );
+
+        setText(
+            "dashAttendanceCaption",
+            metrics.attendancePct + "% of marked attendance"
+        );
+
+        setText(
+            "dashPendingFeeCaption",
+            metrics.pendingFeeCount + " students pending"
+        );
+
+        setText(
+            "dashAttendancePct",
+            metrics.attendancePct + "%"
+        );
+
+        setText(
+            "dashAttendancePresent",
+            metrics.present.toLocaleString("en-PK")
+        );
+
+        setText(
+            "dashAttendanceAbsent",
+            metrics.absent.toLocaleString("en-PK")
+        );
+
+        setText(
+            "dashAttendanceTotal",
+            metrics.totalStudents.toLocaleString("en-PK")
+        );
+
+        setText(
+            "dashInquiryCount",
+            metrics.inquiryCount.toLocaleString("en-PK")
+        );
+
+        setText(
+            "dashInquiryCaption",
+            metrics.contacted + " inquiries contacted"
+        );
+
+        const bar =
+            document.getElementById("dashInquiryProgress");
+
+        if (bar) {
+
+            bar.style.width = (
+                metrics.inquiryCount
+                    ? Math.round(
+                        metrics.contacted / metrics.inquiryCount * 100
+                    )
+                    : 0
+            ) + "%";
+        }
+
+        renderRecentActivities();
+    }
+
+    window.refreshDashboardMetrics =
+        updateDashboardMetrics;
+
+    // ---------- Notifications Dropdown ----------
+
+    function renderNotifications() {
+
+        const host =
+            document.getElementById("notificationDropdownList");
+
+        if (!host) return;
+
+        const entries = Array.isArray(window.AuditLog)
+            ? window.AuditLog.slice(0, 6)
+            : [];
+
+        host.innerHTML = entries.length
+
+            ? entries.map(entry => {
+
+                const time =
+                    entry.time instanceof Date
+                        ? entry.time
+                        : new Date(entry.time || Date.now());
+
+                const label = Number.isNaN(time.getTime())
+                    ? ""
+                    : time.toLocaleString("en-GB", {
+                        timeZone: "Asia/Karachi",
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit"
+                    });
+
+                return `
+                    <div class="notification-entry">
+
+                        <strong>${esc(entry.module || "Activity")}</strong>
+
+                        <p>${esc(entry.action || "")}</p>
+
+                        <small>${esc(label)}</small>
+
+                    </div>
+                `;
+
+            }).join("")
+
+            : `
+                <p class="notification-empty">
+                    No recent notifications.
+                </p>
+            `;
+    }
+
+    const notificationButton =
+        document.getElementById("notificationButton");
+
+    const notificationDropdown =
+        document.getElementById("notificationDropdown");
+
+    if (notificationButton && notificationDropdown) {
+
+        notificationButton.addEventListener("click", function (event) {
+
+            event.stopPropagation();
+
+            const opening = notificationDropdown.hidden;
+
+            renderNotifications();
+
+            notificationDropdown.hidden = !opening;
+
+            notificationButton.setAttribute(
+                "aria-expanded",
+                String(opening)
+            );
+
+        });
+
+        document.addEventListener("click", function (event) {
+
+            if (!event.target.closest(".notification-menu-wrap")) {
+
+                notificationDropdown.hidden = true;
+
+                notificationButton.setAttribute(
+                    "aria-expanded",
+                    "false"
+                );
+            }
+
+        });
+    }
+
+    // ---------- Responsive Sidebar Drawer ----------
+
+    const menuToggle =
+        document.getElementById("menuToggle");
+
+    const sidebarBackdrop =
+        document.getElementById("sidebarBackdrop");
+
+    function setSidebarOpen(open) {
+
+        if (!sidebar) return;
+
+        sidebar.classList.toggle("show", Boolean(open));
+
+        if (sidebarBackdrop) {
+            sidebarBackdrop.hidden = !open;
+        }
+
+        if (menuToggle) {
+            menuToggle.setAttribute(
+                "aria-expanded",
+                String(Boolean(open))
+            );
+        }
+
+        document.body.classList.toggle(
+            "sidebar-open",
+            Boolean(open)
+        );
+    }
+
+    if (menuToggle) {
+
+        menuToggle.addEventListener("click", () =>
+            setSidebarOpen(!sidebar.classList.contains("show"))
+        );
+    }
+
+    if (sidebarBackdrop) {
+
+        sidebarBackdrop.addEventListener(
+            "click",
+            () => setSidebarOpen(false)
+        );
+    }
+
+    document.addEventListener("keydown", event => {
+
+        if (event.key === "Escape") {
+            setSidebarOpen(false);
+        }
+
+    });
+
+    updateDateDisplay();
 
     // ==================================================
     // STUDENT MASTER DATA
@@ -481,10 +1166,10 @@ document.addEventListener("DOMContentLoaded", function () {
         };
     };
 
-    // ---------- Demo Fee Records / Reporting Adapter ----------
+    // ---------- Fee Records / Reporting Adapter ----------
 
-    // Fee screen student.fee ko use karta hai.
-    // Yeh additional records Student Profile aur reports ke liye hain.
+    // Fee management reads the current fee status from each Student record.
+    // These additional records are used by Student Profile and Reports.
 
     function monthlyFeeForClass(cls) {
 
@@ -587,7 +1272,7 @@ document.addEventListener("DOMContentLoaded", function () {
     };
 
     // ==================================================
-    // CONSISTENT DEMO DATA — TEACHER ASSIGNMENTS / ATTENDANCE
+    // CONSISTENT DATA — TEACHER ASSIGNMENTS / ATTENDANCE
     // ==================================================
 
     function findOrCreateDemoTeacher(username, name, phone) {
@@ -733,8 +1418,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
         ];
 
-        // Sirf auto-migrated Other placeholders remove karna hai.
-        // Real named assignments delete nahi honge.
+        // Remove only auto-migrated Other placeholders.
+        // Preserve named assignments.
 
         if (demoTeacher) {
 
@@ -782,7 +1467,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 if (alreadyExists) return;
 
-                // Existing configured Class Teacher ko preserve karo.
+                // Preserve the existing Class Teacher assignment.
 
                 if (
                     row.classTeacher &&
@@ -810,7 +1495,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // ---------- Demo Attendance Records ----------
+    // ---------- Attendance Records ----------
 
     function ensureDemoAttendanceRecords() {
 
@@ -875,15 +1560,12 @@ document.addEventListener("DOMContentLoaded", function () {
         return records;
     }
 
-    // Seed once after auth/settings modules have registered their stores.
-
+    // Initialize existing local data adapters once.
     ensureDemoTeacherAssignments();
-
     ensureDemoAttendanceRecords();
-
     ensureDemoFeeRecords();
 
-    // ---------- Classes ----------
+    // ---------- Shared Class List ----------
 
     const classes = [
 
@@ -905,8 +1587,11 @@ document.addEventListener("DOMContentLoaded", function () {
     ];
 
     function classOptionLabel(value) {
-        const className = String(value == null ? "" : value).trim();
-        return /^(1st Year|2nd Year)$/i.test(className)
+
+        const className =
+            String(value == null ? "" : value).trim();
+
+        return /^(Nursery|Prep|1st Year|2nd Year)$/i.test(className)
             ? className
             : "Class " + className;
     }
@@ -1005,7 +1690,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // ==================================================
 
     const classOptions = classes.map(
-        c => `<option value="${c}">${c}</option>`
+        c => `<option value="${esc(c)}">${esc(classOptionLabel(c))}</option>`
     ).join("");
 
     document.body.insertAdjacentHTML("beforeend", `
@@ -1043,7 +1728,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                             <div class="col-md-6">
 
-                                <label class="form-label">
+                                <label class="form-label" for="sName">
                                     Student Name
                                 </label>
 
@@ -1058,7 +1743,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                             <div class="col-md-6">
 
-                                <label class="form-label">
+                                <label class="form-label" for="sFather">
                                     Father Name
                                 </label>
 
@@ -1073,7 +1758,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                             <div class="col-md-4">
 
-                                <label class="form-label">
+                                <label class="form-label" for="sClass">
                                     Class
                                 </label>
 
@@ -1082,6 +1767,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                     id="sClass"
                                     required
                                 >
+                                    <option value="" disabled selected>Select class</option>
                                     ${classOptions}
                                 </select>
 
@@ -1089,7 +1775,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                             <div class="col-md-4">
 
-                                <label class="form-label">
+                                <label class="form-label" for="sRoll">
                                     Roll No
                                 </label>
 
@@ -1104,25 +1790,24 @@ document.addEventListener("DOMContentLoaded", function () {
 
                             <div class="col-md-4">
 
-                                <label class="form-label">
+                                <label class="form-label" for="sFee">
                                     Fee Status
                                 </label>
 
                                 <select
                                     class="form-select"
                                     id="sFee"
+                                    required
                                 >
-
-                                    <option>Paid</option>
-                                    <option>Pending</option>
-
+                                    <option value="Paid">Paid</option>
+                                    <option value="Pending">Pending</option>
                                 </select>
 
                             </div>
 
                             <div class="col-12">
 
-                                <label class="form-label">
+                                <label class="form-label" for="sPhone">
                                     Parent WhatsApp / Phone
                                 </label>
 
@@ -1178,11 +1863,125 @@ document.addEventListener("DOMContentLoaded", function () {
     const form =
         document.getElementById("studentForm");
 
+    // ---------- Student Form Validation ----------
+
+    function getFieldError(control) {
+
+        if (control.disabled || control.type === "hidden") {
+            return "";
+        }
+
+        if (
+            control.required &&
+            !String(control.value || "").trim()
+        ) {
+            return "This field is required.";
+        }
+
+        if (control.validity && control.validity.typeMismatch) {
+            return "Enter a valid value.";
+        }
+
+        if (control.validity && control.validity.patternMismatch) {
+            return "Please use the required format.";
+        }
+
+        if (control.validity && control.validity.tooShort) {
+            return `Enter at least ${control.minLength} characters.`;
+        }
+
+        if (control.validity && control.validity.rangeUnderflow) {
+            return `Value must be at least ${control.min}.`;
+        }
+
+        return "";
+    }
+
+    function showFieldErrors(targetForm) {
+
+        let firstInvalid = null;
+
+        targetForm.querySelectorAll(
+            "input, select, textarea"
+        ).forEach(control => {
+
+            if (
+                control.type === "submit" ||
+                control.type === "button" ||
+                control.type === "checkbox"
+            ) {
+                return;
+            }
+
+            let error = targetForm.querySelector(
+                `[data-field-error-for="${control.id}"]`
+            );
+
+            if (!error) {
+
+                error = document.createElement("small");
+
+                error.className = "field-error";
+
+                error.dataset.fieldErrorFor = control.id;
+
+                control.insertAdjacentElement("afterend", error);
+            }
+
+            const message = getFieldError(control);
+
+            error.textContent = message;
+
+            error.hidden = !message;
+
+            control.classList.toggle(
+                "is-invalid",
+                Boolean(message)
+            );
+
+            if (message && !firstInvalid) {
+                firstInvalid = control;
+            }
+
+        });
+
+        if (firstInvalid) {
+            firstInvalid.focus();
+        }
+
+        return !firstInvalid;
+    }
+
+    form.addEventListener("input", event => {
+
+        const control = event.target;
+
+        if (!control.matches("input, select, textarea")) {
+            return;
+        }
+
+        const error = form.querySelector(
+            `[data-field-error-for="${control.id}"]`
+        );
+
+        if (!error) return;
+
+        const message = getFieldError(control);
+
+        error.textContent = message;
+        error.hidden = !message;
+
+        control.classList.toggle(
+            "is-invalid",
+            Boolean(message)
+        );
+    });
+
     // ---------- Save New Student ----------
 
-    form.addEventListener("submit", function (e) {
+    form.addEventListener("submit", function (event) {
 
-        e.preventDefault();
+        event.preventDefault();
 
         if (
             window.RoleScope &&
@@ -1191,9 +1990,14 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
-        if (!form.checkValidity()) {
+        if (
+            !form.checkValidity() ||
+            !showFieldErrors(form)
+        ) {
 
             form.classList.add("was-validated");
+
+            showFieldErrors(form);
 
             return;
         }
@@ -1202,27 +2006,21 @@ document.addEventListener("DOMContentLoaded", function () {
 
             id: nextId++,
 
-            name:
-                document.getElementById("sName")
-                    .value.trim(),
+            name: document.getElementById("sName")
+                .value.trim(),
 
-            father:
-                document.getElementById("sFather")
-                    .value.trim(),
+            father: document.getElementById("sFather")
+                .value.trim(),
 
-            cls:
-                document.getElementById("sClass").value,
+            cls: document.getElementById("sClass").value,
 
-            roll:
-                document.getElementById("sRoll")
-                    .value.trim(),
+            roll: document.getElementById("sRoll")
+                .value.trim(),
 
-            phone:
-                document.getElementById("sPhone")
-                    .value.trim(),
+            phone: document.getElementById("sPhone")
+                .value.trim(),
 
-            fee:
-                document.getElementById("sFee").value
+            fee: document.getElementById("sFee").value
 
         };
 
@@ -1234,16 +2032,25 @@ document.addEventListener("DOMContentLoaded", function () {
 
             window.logAudit(
                 "Students",
+                "Added " +
                 newStudent.name +
-                " ko Class " +
-                newStudent.cls +
-                " mein add kiya"
+                " to " +
+                classOptionLabel(newStudent.cls)
             );
         }
 
         form.reset();
 
         form.classList.remove("was-validated");
+
+        form.querySelectorAll(".field-error").forEach(node => {
+            node.textContent = "";
+            node.hidden = true;
+        });
+
+        form.querySelectorAll(".is-invalid").forEach(node => {
+            node.classList.remove("is-invalid");
+        });
 
         modal.hide();
 
@@ -1258,7 +2065,11 @@ document.addEventListener("DOMContentLoaded", function () {
     function studentsPageHTML() {
 
         const filterOptions = classes.map(
-            c => `<option value="${esc(c)}">${esc(classOptionLabel(c))}</option>`
+            c => `
+                <option value="${esc(c)}">
+                    ${esc(classOptionLabel(c))}
+                </option>
+            `
         ).join("");
 
         const canManage =
@@ -1301,6 +2112,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         <button
                             class="primary-btn"
                             id="addStudentBtn"
+                            type="button"
                         >
                             <i class="bi bi-plus-lg"></i>
                             Add Student
@@ -1345,7 +2157,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                             ${
                                 canManage
-                                    ? "<th></th>"
+                                    ? "<th>Actions</th>"
                                     : ""
                             }
 
@@ -1380,16 +2192,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
             : students.slice();
 
-        const list = scopedStudents.filter(function (s) {
+        const list = scopedStudents.filter(function (student) {
 
             const matchText =
                 !q ||
-                s.name.toLowerCase().includes(q) ||
-                s.father.toLowerCase().includes(q) ||
-                s.roll.toLowerCase().includes(q);
+                String(student.name || "").toLowerCase().includes(q) ||
+                String(student.father || "").toLowerCase().includes(q) ||
+                String(student.roll || "").toLowerCase().includes(q);
 
             const matchClass =
-                !cls || s.cls === cls;
+                !cls || student.cls === cls;
 
             return matchText && matchClass;
 
@@ -1432,11 +2244,11 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
-        tbody.innerHTML = list.map(function (s) {
+        tbody.innerHTML = list.map(function (student) {
 
-            const initials = s.name
+            const initials = String(student.name || "")
                 .split(" ")
-                .map(w => w[0])
+                .map(word => word[0] || "")
                 .join("")
                 .slice(0, 2)
                 .toUpperCase();
@@ -1445,7 +2257,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             <tr>
 
-                <td>
+                <td data-label="Student">
 
                     <div class="d-flex align-items-center gap-2">
 
@@ -1453,27 +2265,35 @@ document.addEventListener("DOMContentLoaded", function () {
                             ${esc(initials)}
                         </div>
 
-                        <strong>${esc(s.name)}</strong>
+                        <strong>${esc(student.name)}</strong>
 
                     </div>
 
                 </td>
 
-                <td>${esc(s.father)}</td>
+                <td data-label="Father Name">
+                    ${esc(student.father)}
+                </td>
 
-                <td>${esc(s.cls)}</td>
+                <td data-label="Class">
+                    ${esc(classOptionLabel(student.cls))}
+                </td>
 
-                <td>${esc(s.roll)}</td>
+                <td data-label="Roll No">
+                    ${esc(student.roll)}
+                </td>
 
-                <td>${esc(s.phone)}</td>
+                <td data-label="Parent Phone">
+                    ${esc(student.phone)}
+                </td>
 
-                <td>
+                <td data-label="Fee Status">
 
                     <span class="status-badge ${
-                        s.fee === "Paid" ? "paid" : "pending"
+                        student.fee === "Paid" ? "paid" : "pending"
                     }">
 
-                        ${s.fee}
+                        ${esc(student.fee)}
 
                     </span>
 
@@ -1486,12 +2306,17 @@ document.addEventListener("DOMContentLoaded", function () {
                     )
 
                         ? `
-                            <td class="text-end">
+                            <td
+                                class="text-end"
+                                data-label="Actions"
+                            >
 
                                 <button
                                     class="icon-btn"
-                                    data-delete="${s.id}"
+                                    type="button"
+                                    data-delete="${student.id}"
                                     title="Delete"
+                                    aria-label="Delete ${esc(student.name)}"
                                 >
                                     <i class="bi bi-trash"></i>
                                 </button>
@@ -1548,12 +2373,13 @@ document.addEventListener("DOMContentLoaded", function () {
         // ---------- Delete Student ----------
 
         document.getElementById("studentRows")
-            .addEventListener("click", function (e) {
+            .addEventListener("click", function (event) {
 
-                const btn = e.target.closest("[data-delete]");
+                const button =
+                    event.target.closest("[data-delete]");
 
                 if (
-                    !btn ||
+                    !button ||
                     (
                         window.RoleScope &&
                         !window.RoleScope.canManageStudents()
@@ -1562,16 +2388,18 @@ document.addEventListener("DOMContentLoaded", function () {
                     return;
                 }
 
-                if (confirm("Is student ko delete karna hai?")) {
+                if (confirm("Delete this student record?")) {
 
                     const deleted = students.find(
-                        s =>
-                            s.id === Number(btn.dataset.delete)
+                        student =>
+                            Number(student.id) ===
+                            Number(button.dataset.delete)
                     );
 
                     students = students.filter(
-                        s =>
-                            s.id !== Number(btn.dataset.delete)
+                        student =>
+                            Number(student.id) !==
+                            Number(button.dataset.delete)
                     );
 
                     persistStudents();
@@ -1583,7 +2411,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                         window.logAudit(
                             "Students",
-                            deleted.name + " ko student records se delete kiya"
+                            "Deleted student record: " + deleted.name
                         );
                     }
 
@@ -1612,7 +2440,7 @@ document.addEventListener("DOMContentLoaded", function () {
             <h5>${esc(title)}</h5>
 
             <p>
-                Yeh module agle phase mein banega.
+                This module is not available yet.
             </p>
 
         </div>
@@ -1621,101 +2449,334 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // ==================================================
-    // PAGE SWITCHING
+    // PAGE SWITCHING, HASH ROUTING AND AUDIT LOG
     // ==================================================
 
-    window.loadPage = loadPage;
+    pages["audit-log"] = {
+        title: "Audit Log",
+        sub: "Review recorded account and school activity."
+    };
 
-    function loadPage(name) {
+    function currentRoleHome() {
 
-        const info = pages[name] || pages.dashboard;
+        const role =
+            (window.AppConfig && window.AppConfig.role) || "Administrator";
+
+        return typeof window.getRoleHome === "function"
+
+            ? window.getRoleHome(role)
+
+            : (
+                role === "Teacher" || role === "Parent / Student"
+                    ? "attendance"
+                    : role === "Accountant"
+                        ? "fees"
+                        : "dashboard"
+            );
+    }
+
+    let lastRenderedRoute = "";
+
+    function setActiveSidebarPage(name) {
+
+        document.querySelectorAll(".sidebar [data-page]")
+            .forEach(link => {
+
+                link.classList.toggle(
+                    "active",
+                    link.dataset.page === name
+                );
+
+                if (link.dataset.page === name) {
+                    link.setAttribute("aria-current", "page");
+                } else {
+                    link.removeAttribute("aria-current");
+                }
+
+            });
+    }
+
+    function auditLogHTML() {
+
+        const rows = Array.isArray(window.AuditLog)
+            ? window.AuditLog
+            : [];
+
+        if (!rows.length) {
+
+            return `
+                <div class="content-card">
+                    <p class="text-secondary mb-0">
+                        No audit activity has been recorded.
+                    </p>
+                </div>
+            `;
+        }
+
+        return `
+
+            <div class="content-card table-card">
+
+                <div class="table-responsive">
+
+                    <table class="table align-middle data-table">
+
+                        <thead>
+                            <tr>
+                                <th>Date &amp; Time</th>
+                                <th>User</th>
+                                <th>Module</th>
+                                <th>Activity</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            ${rows.map(entry => {
+
+                                const dt =
+                                    entry.time instanceof Date
+                                        ? entry.time
+                                        : new Date(entry.time || Date.now());
+
+                                const dateText = Number.isNaN(dt.getTime())
+                                    ? ""
+                                    : dt.toLocaleString("en-GB", {
+                                        timeZone: "Asia/Karachi",
+                                        day: "2-digit",
+                                        month: "short",
+                                        year: "numeric",
+                                        hour: "2-digit",
+                                        minute: "2-digit"
+                                    });
+
+                                return `
+
+                                    <tr>
+
+                                        <td>${esc(dateText)}</td>
+
+                                        <td>${esc(entry.by || "System")}</td>
+
+                                        <td>${esc(entry.module || "General")}</td>
+
+                                        <td>${esc(entry.action || "")}</td>
+
+                                    </tr>
+
+                                `;
+
+                            }).join("")}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+        `;
+    }
+
+    function parseRoute() {
+
+        const match = String(window.location.hash || "")
+            .match(/^#\/?([a-z0-9-]+)$/i);
+
+        return match
+            ? match[1].toLowerCase()
+            : "";
+    }
+
+    window.loadPage = function (name, options) {
+
+        return loadPage(
+            name,
+            options || { pushState: true }
+        );
+    };
+
+    function loadPage(name, options) {
+
+        options = options || {};
+
+        let target = pages[name]
+            ? name
+            : "dashboard";
+
+        const role =
+            (window.AppConfig && window.AppConfig.role) || "Administrator";
+
+        if (
+            target === "audit-log" &&
+            !["Administrator", "Owner / Principal"].includes(role)
+        ) {
+
+            target = currentRoleHome();
+
+        } else if (
+            target !== "audit-log" &&
+            typeof window.canAccess === "function" &&
+            !window.canAccess(target)
+        ) {
+
+            target = currentRoleHome();
+        }
+
+        if (options.pushState) {
+
+            const routeHash = `#/${target}`;
+
+            if (window.location.hash !== routeHash) {
+                window.history.pushState(
+                    { page: target },
+                    "",
+                    routeHash
+                );
+            }
+
+        } else if (options.replaceState) {
+
+            const routeHash = `#/${target}`;
+
+            if (window.location.hash !== routeHash) {
+                window.history.replaceState(
+                    { page: target },
+                    "",
+                    routeHash
+                );
+            }
+        }
+
+        const info = pages[target];
+
+        lastRenderedRoute = target;
 
         pageTitle.textContent = info.title;
 
-        pageSubtitle.textContent = name === "dashboard"
-            ? (
-                "Signed in as " +
-                ((window.AppConfig && window.AppConfig.role) || "User")
-            )
-            : info.sub;
+        pageSubtitle.textContent =
+            target === "dashboard"
+                ? "Signed in as " + role
+                : info.sub;
 
-        if (name === "dashboard") {
+        setActiveSidebarPage(target);
+
+        setSidebarOpen(false);
+
+        if (target === "dashboard") {
 
             pageContent.innerHTML = dashboardHTML;
 
             updateDashboardGreeting();
 
-        }
+            updateDashboardMetrics();
 
-        else if (name === "students") {
+        } else if (target === "students") {
 
             pageContent.innerHTML = studentsPageHTML();
 
             initStudentsPage();
 
-        }
+        } else if (target === "audit-log") {
 
-        else if (window.Pages && window.Pages[name]) {
+            pageContent.innerHTML = auditLogHTML();
+
+        } else if (
+            window.Pages &&
+            window.Pages[target]
+        ) {
 
             pageContent.innerHTML =
-                window.Pages[name].html();
+                window.Pages[target].html();
 
-            window.Pages[name].init();
+            window.Pages[target].init();
 
-        }
-
-        else {
+        } else {
 
             pageContent.innerHTML =
                 comingSoonHTML(info.title);
-
         }
 
+        window.AppConfig.currentPage = target;
+
+        return target;
     }
 
-    // ---------- Sidebar Navigation ----------
+    // Sidebar and in-page navigation.
+    document.addEventListener("click", event => {
 
-    const navLinks = document.querySelectorAll(
-        ".sidebar-nav .nav-link"
-    );
+        const link = event.target.closest(
+            ".sidebar [data-page], .page-content [data-page]"
+        );
 
-    navLinks.forEach(function (link) {
+        if (!link) return;
 
-        link.addEventListener("click", function (event) {
+        event.preventDefault();
 
-            event.preventDefault();
+        const target = link.dataset.page;
 
-            navLinks.forEach(
-                item => item.classList.remove("active")
-            );
-
-            link.classList.add("active");
-
-            loadPage(link.dataset.page);
-
-            if (window.innerWidth <= 768) {
-
-                sidebar.classList.remove("show");
-
-            }
-
-        });
+        if (target) {
+            loadPage(target, { pushState: true });
+        }
 
     });
 
-    // ---------- Dashboard Button ----------
+    // Dashboard View All opens the full audit log.
+    document.addEventListener("click", event => {
 
-    pageContent.addEventListener("click", function (e) {
+        const viewAll =
+            event.target.closest("#viewAllActivities");
 
-        if (
-            e.target.closest(
-                ".welcome-section .primary-btn"
-            )
-        ) {
+        if (viewAll) {
 
-            alert(
-                "Report generation will be connected in the next phase."
+            event.preventDefault();
+
+            loadPage(
+                "audit-log",
+                { pushState: true }
             );
+        }
+
+    });
+
+    function restoreRouteFromAddress() {
+
+        const route =
+            parseRoute() || currentRoleHome();
+
+        if (route === lastRenderedRoute) return;
+
+        loadPage(
+            route,
+            { replaceState: true }
+        );
+    }
+
+    window.addEventListener(
+        "popstate",
+        restoreRouteFromAddress
+    );
+
+    window.addEventListener(
+        "hashchange",
+        restoreRouteFromAddress
+    );
+
+    // Initial page. Authentication may subsequently move the user to the role home page.
+    restoreRouteFromAddress();
+
+    // Keep the dashboard timestamp current when the browser remains open.
+    window.setInterval(
+        updateDateDisplay,
+        60000
+    );
+
+    // Refresh dashboard data when other modules write activity.
+    window.addEventListener("storage", function () {
+
+        if (window.AppConfig.currentPage === "dashboard") {
+            updateDashboardMetrics();
         }
 
     });

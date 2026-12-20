@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>School Management System | Admin</title>
+    <title>AI Campus Flow</title>
 
     <!-- Bootstrap CSS -->
     <link
@@ -26,6 +26,8 @@
 
     <div class="app-container">
 
+        <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
         <!-- Sidebar -->
         <aside class="sidebar" id="sidebar">
 
@@ -35,7 +37,7 @@
                 </div>
 
                 <div class="brand-text">
-                    <h5>EduManage</h5>
+                    <h5>AI Campus Flow</h5>
                     <span>School Administration</span>
                 </div>
             </div>
@@ -44,70 +46,70 @@
 
             <nav class="sidebar-nav">
 
-                <a href="#" class="nav-link active" data-page="dashboard">
+                <a href="#/dashboard" class="nav-link active" data-page="dashboard">
                     <i class="bi bi-grid-1x2-fill"></i>
                     <span>Dashboard</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="students">
+                <a href="#/students" class="nav-link" data-page="students">
                     <i class="bi bi-people-fill"></i>
                     <span>Students</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="teachers">
+                <a href="#/teachers" class="nav-link" data-page="teachers">
                     <i class="bi bi-person-workspace"></i>
                     <span>Teachers</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="attendance">
+                <a href="#/attendance" class="nav-link" data-page="attendance">
                     <i class="bi bi-calendar-check"></i>
                     <span>Attendance</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="homework">
+                <a href="#/homework" class="nav-link" data-page="homework">
                     <i class="bi bi-journal-check"></i>
                     <span>Homework</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="admissions">
+                <a href="#/admissions" class="nav-link" data-page="admissions">
                     <i class="bi bi-person-plus-fill"></i>
                     <span>Admissions</span>
                 </a>
 
                 <div class="sidebar-label">MANAGEMENT</div>
 
-                <a href="#" class="nav-link" data-page="fees">
+                <a href="#/fees" class="nav-link" data-page="fees">
                     <i class="bi bi-wallet2"></i>
                     <span>Fee Management</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="complaints">
+                <a href="#/complaints" class="nav-link" data-page="complaints">
                     <i class="bi bi-chat-square-text"></i>
                     <span>Complaints</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="fines">
+                <a href="#/fines" class="nav-link" data-page="fines">
                     <i class="bi bi-receipt"></i>
                     <span>Fines & Challans</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="books">
+                <a href="#/books" class="nav-link" data-page="books">
                     <i class="bi bi-book-half"></i>
                     <span>Books & Syllabus</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="reports">
+                <a href="#/reports" class="nav-link" data-page="reports">
                     <i class="bi bi-bar-chart-line"></i>
                     <span>Reports</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="inquiries" data-premium="lock">
+                <a href="#/inquiries" class="nav-link" data-page="inquiries" data-premium="lock">
                     <i class="bi bi-inbox-fill"></i>
                     <span>Inquiry Inbox</span>
                     <span class="pro-badge" hidden>PRO 🔒</span>
                 </a>
 
-                <a href="#" class="nav-link" data-page="ai-assistant" data-premium="lock">
+                <a href="#/ai-assistant" class="nav-link" data-page="ai-assistant" data-premium="lock">
                     <i class="bi bi-stars"></i>
                     <span>AI Assistant</span>
                     <span class="pro-badge" hidden>PRO 🔒</span>
@@ -116,7 +118,7 @@
             </nav>
 
             <div class="sidebar-bottom">
-                <a href="#" class="nav-link" data-page="settings">
+                <a href="#/settings" class="nav-link" data-page="settings">
                     <i class="bi bi-gear"></i>
                     <span>Settings</span>
                 </a>
@@ -140,7 +142,14 @@
             <header class="topbar">
 
                 <div class="topbar-left">
-                    <button class="menu-toggle" id="menuToggle">
+                    <button
+                        class="menu-toggle"
+                        id="menuToggle"
+                        type="button"
+                        aria-label="Open navigation"
+                        aria-controls="sidebar"
+                        aria-expanded="false"
+                    >
                         <i class="bi bi-list"></i>
                     </button>
 
@@ -157,10 +166,40 @@
                         <span id="currentDate"></span>
                     </div>
 
-                    <button class="notification-btn">
-                        <i class="bi bi-bell"></i>
-                        <span class="notification-dot"></span>
-                    </button>
+                    <div class="notification-menu-wrap">
+
+                        <button
+                            class="notification-btn"
+                            id="notificationButton"
+                            type="button"
+                            aria-label="Notifications"
+                            aria-controls="notificationDropdown"
+                            aria-expanded="false"
+                        >
+                            <i class="bi bi-bell"></i>
+                            <span class="notification-dot" aria-hidden="true"></span>
+                        </button>
+
+                        <div
+                            class="notification-dropdown"
+                            id="notificationDropdown"
+                            hidden
+                        >
+                            <div class="notification-dropdown-heading">
+                                Notifications
+                            </div>
+
+                            <div
+                                id="notificationDropdownList"
+                                class="notification-dropdown-list"
+                            >
+                                <p class="notification-empty">
+                                    No recent notifications.
+                                </p>
+                            </div>
+                        </div>
+
+                    </div>
 
                     <div class="top-profile">
                         <div class="profile-avatar">AD</div>
@@ -175,13 +214,19 @@
 
                 <div class="welcome-section">
                     <div>
-                        <h2>Good Morning, Administrator! 👋</h2>
-                        <p>Here's what's happening at your school today.</p>
+                        <h2 id="dashboardGreeting">Welcome!</h2>
+                        <p id="dashboardGreetingSubtitle">
+                            Here is your school's current overview.
+                        </p>
                     </div>
 
-                    <button class="primary-btn">
-                        <i class="bi bi-download"></i>
-                        Download Report
+                    <button
+                        class="primary-btn"
+                        type="button"
+                        data-page="reports"
+                    >
+                        <i class="bi bi-bar-chart-line"></i>
+                        Open Reports
                     </button>
                 </div>
 
@@ -192,10 +237,13 @@
                         <div class="stat-icon blue">
                             <i class="bi bi-people-fill"></i>
                         </div>
+
                         <div>
                             <span>Total Students</span>
-                            <h3>1,248</h3>
-                            <small class="positive">+8.2% this month</small>
+                            <h3 id="dashTotalStudents">0</h3>
+                            <small id="dashStudentsCaption">
+                                Current student records
+                            </small>
                         </div>
                     </div>
 
@@ -203,10 +251,13 @@
                         <div class="stat-icon green">
                             <i class="bi bi-person-check-fill"></i>
                         </div>
+
                         <div>
                             <span>Present Today</span>
-                            <h3>1,186</h3>
-                            <small class="positive">95% attendance</small>
+                            <h3 id="dashPresentToday">0</h3>
+                            <small id="dashAttendanceCaption">
+                                0% attendance
+                            </small>
                         </div>
                     </div>
 
@@ -214,10 +265,11 @@
                         <div class="stat-icon orange">
                             <i class="bi bi-person-workspace"></i>
                         </div>
+
                         <div>
                             <span>Total Teachers</span>
-                            <h3>64</h3>
-                            <small>Across all classes</small>
+                            <h3 id="dashTotalTeachers">0</h3>
+                            <small>Active teacher accounts</small>
                         </div>
                     </div>
 
@@ -225,10 +277,13 @@
                         <div class="stat-icon red">
                             <i class="bi bi-wallet2"></i>
                         </div>
+
                         <div>
                             <span>Pending Fees</span>
-                            <h3>Rs. 85,400</h3>
-                            <small class="negative">Needs attention</small>
+                            <h3 id="dashPendingFees">Rs. 0</h3>
+                            <small id="dashPendingFeeCaption">
+                                0 students pending
+                            </small>
                         </div>
                     </div>
 
@@ -243,33 +298,37 @@
                                 <h5>Attendance Overview</h5>
                                 <p>Today's student attendance</p>
                             </div>
+
                             <span class="card-badge">Today</span>
                         </div>
 
                         <div class="attendance-summary">
+
                             <div class="attendance-circle">
-                                <strong>95%</strong>
+                                <strong id="dashAttendancePct">0%</strong>
                                 <span>Present</span>
                             </div>
 
                             <div class="attendance-details">
+
                                 <div>
                                     <span class="legend green-dot"></span>
                                     Present
-                                    <strong>1,186</strong>
+                                    <strong id="dashAttendancePresent">0</strong>
                                 </div>
 
                                 <div>
                                     <span class="legend orange-dot"></span>
                                     Absent
-                                    <strong>62</strong>
+                                    <strong id="dashAttendanceAbsent">0</strong>
                                 </div>
 
                                 <div>
                                     <span class="legend blue-dot"></span>
                                     Total
-                                    <strong>1,248</strong>
+                                    <strong id="dashAttendanceTotal">0</strong>
                                 </div>
+
                             </div>
                         </div>
                     </div>
@@ -281,19 +340,28 @@
                                 <p>Recent admission requests</p>
                             </div>
 
-                            <span class="card-badge">This Week</span>
+                            <span class="card-badge">All Records</span>
                         </div>
 
                         <div class="inquiry-number">
-                            <h2>28</h2>
-                            <span>New inquiries received</span>
+                            <h2 id="dashInquiryCount">0</h2>
+                            <span>Admission inquiries recorded</span>
                         </div>
 
                         <div class="progress mt-3">
-                            <div class="progress-bar" style="width:70%"></div>
+                            <div
+                                class="progress-bar"
+                                id="dashInquiryProgress"
+                                style="width:0%"
+                            ></div>
                         </div>
 
-                        <small class="text-secondary">20 inquiries contacted</small>
+                        <small
+                            class="text-secondary"
+                            id="dashInquiryCaption"
+                        >
+                            0 inquiries contacted
+                        </small>
                     </div>
 
                 </div>
@@ -307,40 +375,15 @@
                             <p>Latest school updates</p>
                         </div>
 
-                        <a href="#">View All</a>
+                        <a href="#/audit-log" id="viewAllActivities">
+                            View All
+                        </a>
                     </div>
 
-                    <div class="activity-item">
-                        <div class="activity-icon blue">
-                            <i class="bi bi-person-plus"></i>
-                        </div>
-                        <div>
-                            <strong>New Admission Inquiry</strong>
-                            <p>New student inquiry received.</p>
-                        </div>
-                        <span>10 min ago</span>
-                    </div>
-
-                    <div class="activity-item">
-                        <div class="activity-icon green">
-                            <i class="bi bi-cash-stack"></i>
-                        </div>
-                        <div>
-                            <strong>Fee Payment Received</strong>
-                            <p>Monthly fee payment recorded.</p>
-                        </div>
-                        <span>35 min ago</span>
-                    </div>
-
-                    <div class="activity-item">
-                        <div class="activity-icon orange">
-                            <i class="bi bi-chat-left-text"></i>
-                        </div>
-                        <div>
-                            <strong>New Parent Complaint</strong>
-                            <p>A new complaint requires review.</p>
-                        </div>
-                        <span>1 hour ago</span>
+                    <div id="recentActivitiesList">
+                        <p class="text-secondary mb-0">
+                            No recent activity has been recorded.
+                        </p>
                     </div>
 
                 </div>
@@ -348,7 +391,7 @@
             </section>
 
             <footer class="footer">
-                © 2026 EduManage School Management System.
+                © 2026 AI Campus Flow.
                 <span>Powered by OptiSignals</span>
             </footer>
 
@@ -360,25 +403,31 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
     <!-- Custom JavaScript -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="attendance.js"></script>
-<script src="fees.js"></script>
-<script src="complaints.js"></script>
-<script src="reports.js"></script>
-<script src="admissions.js"></script>
-<script src="books.js"></script>
-<script src="n8n-bridge.js"></script>
-<script src="settings.js"></script>
-<script src="roles.js"></script>
-<script src="student-profile.js"></script>
-<script src="auth.js"></script>
-<script src="teachers.js"></script>
-<script src="homework.js"></script>
-<script src="fines.js"></script>
-<script src="inquiries.js"></script>
-<script src="ai-assistant.js"></script>
-<script src="pro-lock.js"></script>
-<script src="n8n-bridge.js"></script>
-<script src="script.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+    <script src="attendance.js"></script>
+    <script src="fees.js"></script>
+    <script src="complaints.js"></script>
+    <script src="reports.js"></script>
+    <script src="admissions.js"></script>
+    <script src="books.js"></script>
+    <script src="settings.js"></script>
+
+    <!-- Real-Time WhatsApp Integration -->
+    <script src="n8n-bridge.js"></script>
+
+    <script src="roles.js"></script>
+    <script src="student-profile.js"></script>
+    <script src="auth.js"></script>
+    <script src="teachers.js"></script>
+    <script src="homework.js"></script>
+    <script src="fines.js"></script>
+    <script src="inquiries.js"></script>
+    <script src="ai-assistant.js"></script>
+    <script src="pro-lock.js"></script>
+
+    <!-- Main Application Router -->
+    <script src="script.js"></script>
+
 </body>
 </html>
