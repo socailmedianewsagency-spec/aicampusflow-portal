@@ -1,10 +1,17 @@
- // Login / Sign-In module
+// Login / Sign-In module
 // Authentication, user linking and role-based data scoping.
 
 (function () {
 
     const USERS_KEY = "edumanage_users";
     const SESSION_KEY = "edumanage_session";
+    const QA_SESSION_KEY = "edumanage_qa_session";
+
+    // QA mode is enabled only by the exact ?demo=1 query parameter.
+    // This is a UI/testing switch, NOT a security boundary.
+    const DEMO_MODE = new URLSearchParams(window.location.search).get("demo") === "1";
+    const DEMO_PASSWORD = "12345678";
+    const DEMO_USERNAMES = ["principal", "admin", "teacher", "accountant", "parent"];
 
     // ---------- User Store ----------
 
@@ -64,28 +71,127 @@
         ];
     }
 
-    let users = (function () {
+    function normalizedUsername(username) {
+        return String(username || "").trim().toLowerCase();
+    }
+
+    function isDemoUsername(username) {
+        return DEMO_USERNAMES.includes(normalizedUsername(username));
+    }
+
+    function loadUsers() {
+
+        let storedUsers = [];
 
         try {
 
             const raw = localStorage.getItem(USERS_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
 
-            if (raw) {
-
-                const arr = JSON.parse(raw);
-
-                if (Array.isArray(arr) && arr.length) {
-                    return arr;
-                }
+            if (Array.isArray(parsed)) {
+                storedUsers = parsed.filter(user =>
+                    user && typeof user === "object"
+                );
             }
 
         } catch (error) {
-            // Fall back to the local initial account records.
+            // Invalid stored data falls back to the local seed records.
+            storedUsers = [];
         }
 
-        return seedUsers();
+        // In QA mode, merge all five test accounts into existing data.
+        // The shared QA password is accepted only in demo mode.
+        if (DEMO_MODE) {
+            return ensureDemoUsers(storedUsers);
+        }
 
-    })();
+        // Preserve the existing first-run behavior outside QA mode.
+        return storedUsers.length ? storedUsers : seedUsers();
+    }
+
+    function ensureDemoUsers(existingUsers) {
+
+        const mergedUsers = Array.isArray(existingUsers)
+            ? existingUsers.slice()
+            : [];
+
+        const defaults = seedUsers();
+
+        let nextId = mergedUsers.reduce((max, user) =>
+            Math.max(max, Number(user.id) || 0), 0
+        );
+
+        defaults.forEach(function (template) {
+
+            const username = normalizedUsername(template.username);
+
+            const existingIndex = mergedUsers.findIndex(user =>
+                normalizedUsername(user.username) === username
+            );
+
+            if (existingIndex === -1) {
+
+                nextId += 1;
+
+                const newUser = {
+                    ...template,
+                    id: nextId
+                };
+
+                mergedUsers.push(newUser);
+                return;
+            }
+
+            const existing = mergedUsers[existingIndex];
+            const existingId = Number(existing.id);
+
+            mergedUsers[existingIndex] = {
+                ...template,
+                ...existing,
+                id: Number.isFinite(existingId) && existingId > 0
+                    ? existingId
+                    : ++nextId,
+                name: template.name,
+                username: template.username,
+                password: existing.password || template.password,
+                phone: existing.phone || template.phone,
+                role: template.role
+            };
+
+            // Add required test defaults without erasing existing QA data.
+            const ensured = mergedUsers[existingIndex];
+
+            if (
+                template.role === "Teacher" &&
+                (
+                    !Array.isArray(ensured.assignedClasses) ||
+                    ensured.assignedClasses.length === 0
+                )
+            ) {
+                ensured.assignedClasses = ["5", "6"];
+            }
+
+            if (template.role === "Parent / Student") {
+
+                if (ensured.childId == null) {
+                    ensured.childId = template.childId;
+                }
+
+                if (!ensured.childName) {
+                    ensured.childName = template.childName;
+                }
+
+                if (!ensured.childClass) {
+                    ensured.childClass = template.childClass;
+                }
+            }
+
+        });
+
+        return mergedUsers;
+    }
+
+    let users = loadUsers();
 
     function save() {
 
@@ -195,7 +301,14 @@
                     .trim()
                     .toLowerCase() === normalizedUsername &&
 
-                user.password === password
+                (
+                    user.password === password ||
+                    (
+                        DEMO_MODE &&
+                        password === DEMO_PASSWORD &&
+                        isDemoUsername(user.username)
+                    )
+                )
 
             ) || null;
         },
@@ -1053,6 +1166,65 @@
                 </option>
             `).join("");
 
+        const demoPills = DEMO_MODE ? `
+            <div class="auth-divider">
+                <span>QA Demo Access · 1-click role fill</span>
+            </div>
+
+            <div class="auth-demo" aria-label="QA demo accounts">
+
+                <button
+                    type="button"
+                    class="auth-demo-btn"
+                    data-demo-user="principal"
+                >
+                    <i class="bi bi-person-badge"></i>
+                    Principal
+                </button>
+
+                <button
+                    type="button"
+                    class="auth-demo-btn"
+                    data-demo-user="admin"
+                >
+                    <i class="bi bi-person-gear"></i>
+                    Admin
+                </button>
+
+                <button
+                    type="button"
+                    class="auth-demo-btn"
+                    data-demo-user="teacher"
+                >
+                    <i class="bi bi-person-workspace"></i>
+                    Teacher
+                </button>
+
+                <button
+                    type="button"
+                    class="auth-demo-btn"
+                    data-demo-user="accountant"
+                >
+                    <i class="bi bi-calculator"></i>
+                    Accountant
+                </button>
+
+                <button
+                    type="button"
+                    class="auth-demo-btn"
+                    data-demo-user="parent"
+                >
+                    <i class="bi bi-people"></i>
+                    Parent
+                </button>
+
+            </div>
+
+            <p class="auth-footnote">
+                QA testing only. Demo accounts use the shared test password.
+            </p>
+        ` : "";
+
         const screen = document.createElement("div");
 
         screen.id = "loginScreen";
@@ -1075,16 +1247,6 @@
                         <p class="auth-sub">
                             School &amp; College Management Portal
                         </p>
-
-                        ${
-                            window.AppConfig.schoolName
-                                ? `
-                                    <small class="auth-school-name">
-                                        ${esc(window.AppConfig.schoolName)}
-                                    </small>
-                                `
-                                : ""
-                        }
                     </div>
 
                 </div>
@@ -1346,6 +1508,7 @@
                                 <option value="Parent / Student">
                                     Parent / Student
                                 </option>
+
                                 <option value="Teacher">
                                     Teacher
                                 </option>
@@ -1482,6 +1645,8 @@
                     </form>
 
                 </section>
+
+                ${demoPills}
 
             </div>
 
@@ -2013,6 +2178,11 @@
 
             try {
 
+                const isQaDemoLogin =
+                    DEMO_MODE &&
+                    password === DEMO_PASSWORD &&
+                    isDemoUsername(user.username);
+
                 if ($("lgRemember").checked) {
 
                     localStorage.setItem(
@@ -2022,6 +2192,14 @@
 
                     sessionStorage.removeItem(SESSION_KEY);
 
+                    if (isQaDemoLogin) {
+                        localStorage.setItem(QA_SESSION_KEY, "1");
+                    } else {
+                        localStorage.removeItem(QA_SESSION_KEY);
+                    }
+
+                    sessionStorage.removeItem(QA_SESSION_KEY);
+
                 } else {
 
                     sessionStorage.setItem(
@@ -2030,6 +2208,14 @@
                     );
 
                     localStorage.removeItem(SESSION_KEY);
+
+                    if (isQaDemoLogin) {
+                        sessionStorage.setItem(QA_SESSION_KEY, "1");
+                    } else {
+                        sessionStorage.removeItem(QA_SESSION_KEY);
+                    }
+
+                    localStorage.removeItem(QA_SESSION_KEY);
                 }
 
             } catch (error) {}
@@ -2380,6 +2566,42 @@
 
         });
 
+        // ---------- QA-only 1-click Demo Fill ----------
+
+        if (DEMO_MODE) {
+
+            screen.querySelectorAll("[data-demo-user]")
+                .forEach(function (button) {
+
+                    button.addEventListener("click", function () {
+
+                        const username = normalizedUsername(
+                            button.dataset.demoUser
+                        );
+
+                        const user = window.UserStore.list().find(item =>
+                            normalizedUsername(item.username) === username
+                        );
+
+                        if (!user) {
+                            setTab("signin");
+                            showLoginError(
+                                "This QA demo account is unavailable. Refresh the page and try again."
+                            );
+                            return;
+                        }
+
+                        setTab("signin");
+                        $("lgUser").value = user.username;
+                        $("lgPass").value = DEMO_PASSWORD;
+                        $("lgRemember").checked = false;
+                        loginError.hidden = true;
+                        $("lgNotice").hidden = true;
+                    });
+
+                });
+        }
+
     }
 
     // ---------- Topbar User Chip ----------
@@ -2519,6 +2741,10 @@
 
             localStorage.removeItem(SESSION_KEY);
 
+            sessionStorage.removeItem(QA_SESSION_KEY);
+
+            localStorage.removeItem(QA_SESSION_KEY);
+
         } catch (error) {}
 
         window.AppConfig.currentUserId = null;
@@ -2552,6 +2778,18 @@
         let uid = null;
 
         try {
+
+            const qaSession =
+                sessionStorage.getItem(QA_SESSION_KEY) ||
+                localStorage.getItem(QA_SESSION_KEY);
+
+            // A QA demo login must not remain active after removing ?demo=1.
+            if (!DEMO_MODE && qaSession === "1") {
+                sessionStorage.removeItem(SESSION_KEY);
+                localStorage.removeItem(SESSION_KEY);
+                sessionStorage.removeItem(QA_SESSION_KEY);
+                localStorage.removeItem(QA_SESSION_KEY);
+            }
 
             const storedId =
                 sessionStorage.getItem(SESSION_KEY) ||
