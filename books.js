@@ -25,7 +25,12 @@
         return !(window.AppConfig && window.AppConfig.package === "basic");
     }
 
-    const classes = ["Nursery", "Prep", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+    const classes = [
+        "Nursery", "Prep",
+        "1", "2", "3", "4", "5",
+        "6", "7", "8", "9", "10",
+        "1st Year", "2nd Year"
+    ];
 
     // Demo vendors
     const vendors = [
@@ -93,7 +98,9 @@
     // ---------- Modals (sirf ek dafa body mein) ----------
     function ensureModals() {
         if (!document.getElementById("bookModal")) {
-            const classOptions = classes.map(c => `<option value="${c}">${c}</option>`).join("");
+            const classOptions = classes.map(c =>
+                `<option value="${esc(c)}">${c === "1st Year" || c === "2nd Year" ? esc(c) : "Class " + esc(c)}</option>`
+            ).join("");
 
             document.body.insertAdjacentHTML("beforeend", `
             <div class="modal fade" id="bookModal" tabindex="-1" aria-hidden="true">
@@ -101,30 +108,30 @@
                     <div class="modal-content">
                         <div class="modal-header">
                             <h5 class="modal-title" id="bookModalTitle">Add Book</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button>
                         </div>
                         <form id="bookForm" novalidate>
                             <div class="modal-body">
                                 <div class="row g-3">
                                     <div class="col-md-4">
-                                        <label class="form-label">Class</label>
+                                        <label class="form-label" for="bClass">Class</label>
                                         <select class="form-select" id="bClass">${classOptions}</select>
                                     </div>
                                     <div class="col-md-8">
-                                        <label class="form-label">Subject</label>
+                                        <label class="form-label" for="bSubject">Subject</label>
                                         <input type="text" class="form-control" id="bSubject" required>
                                     </div>
                                     <div class="col-12">
-                                        <label class="form-label">Book Title</label>
+                                        <label class="form-label" for="bTitle">Book Title</label>
                                         <input type="text" class="form-control" id="bTitle" required>
                                     </div>
                                     <div class="col-12">
-                                        <label class="form-label">Syllabus File (optional)</label>
+                                        <label class="form-label" for="bFile">Syllabus File (optional)</label>
                                         <input type="file" class="form-control" id="bFile" accept=".pdf,.doc,.docx">
                                     </div>
                                     <div class="col-12">
-                                        <label class="form-label">Kin Shop Vendors ke paas milti hai</label>
-                                        <div id="bVendorChecks" class="vendor-checks"></div>
+                                        <div class="form-label" id="bVendorChecksLabel">Available at these shop vendors</div>
+                                        <div id="bVendorChecks" class="vendor-checks" role="group" aria-labelledby="bVendorChecksLabel"></div>
                                     </div>
                                 </div>
                             </div>
@@ -189,21 +196,21 @@
                     <div class="modal-content">
                         <div class="modal-header">
                             <h5 class="modal-title">Add Shop Vendor</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button>
                         </div>
                         <form id="vendorForm" novalidate>
                             <div class="modal-body">
                                 <div class="row g-3">
                                     <div class="col-12">
-                                        <label class="form-label">Shop Name</label>
+                                        <label class="form-label" for="vName">Shop Name</label>
                                         <input type="text" class="form-control" id="vName" required>
                                     </div>
                                     <div class="col-md-5">
-                                        <label class="form-label">Phone</label>
+                                        <label class="form-label" for="vPhone">Phone</label>
                                         <input type="text" class="form-control" id="vPhone" placeholder="03XX-XXXXXXX" required>
                                     </div>
                                     <div class="col-md-7">
-                                        <label class="form-label">Address</label>
+                                        <label class="form-label" for="vAddress">Address</label>
                                         <input type="text" class="form-control" id="vAddress" required>
                                     </div>
                                 </div>
@@ -268,7 +275,9 @@
     // ---------- Page HTML ----------
     function html() {
         const premium = isPremium();
-        const classFilter = classes.map(c => `<option value="${c}">Class ${c}</option>`).join("");
+        const classFilter = classes.map(c =>
+            `<option value="${esc(c)}">${c === "1st Year" || c === "2nd Year" ? esc(c) : "Class " + esc(c)}</option>`
+        ).join("");
 
         const aiCard = premium ? `
             <div class="stat-card">
@@ -308,21 +317,29 @@
         </div>
 
         <div class="tab-bar">
-            <button class="tab-btn ${activeTab === "books" ? "active" : ""}" data-tab="books"><i class="bi bi-book-half"></i> Books &amp; Syllabus</button>
-            <button class="tab-btn ${activeTab === "vendors" ? "active" : ""}" data-tab="vendors"><i class="bi bi-shop"></i> Shop Vendors</button>
+            <button type="button" class="tab-btn ${activeTab === "books" ? "active" : ""}" data-tab="books">
+                <i class="bi bi-book-half" aria-hidden="true"></i> Books &amp; Syllabus
+            </button>
+            <button type="button" class="tab-btn ${activeTab === "vendors" ? "active" : ""}" data-tab="vendors">
+                <i class="bi bi-shop" aria-hidden="true"></i> Shop Vendors
+            </button>
         </div>
 
         <div id="tabBooks" ${activeTab === "books" ? "" : "hidden"}>
             <div class="page-toolbar">
                 <div class="search-box">
-                    <i class="bi bi-search"></i>
-                    <input type="text" id="bkSearch" placeholder="Search subject ya book title...">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <label class="visually-hidden" for="bkSearch">Search books by subject or title</label>
+                    <input type="text" id="bkSearch" placeholder="Search subject or book title..." aria-label="Search books by subject or title">
                 </div>
-                <select class="form-select filter-select" id="bkClass">
+                <label class="visually-hidden" for="bkClass">Filter books by class</label>
+                <select class="form-select filter-select" id="bkClass" aria-label="Filter books by class">
                     <option value="">All Classes</option>
                     ${classFilter}
                 </select>
-                <button class="primary-btn" id="addBookBtn"><i class="bi bi-plus-lg"></i> Add Book</button>
+                <button type="button" class="primary-btn" id="addBookBtn">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i> Add Book
+                </button>
             </div>
 
             <div class="content-card table-card">
@@ -356,10 +373,13 @@
         <div id="tabVendors" ${activeTab === "vendors" ? "" : "hidden"}>
             <div class="page-toolbar">
                 <div class="search-box">
-                    <i class="bi bi-search"></i>
-                    <input type="text" id="vnSearch" placeholder="Search shop ya address...">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <label class="visually-hidden" for="vnSearch">Search vendors by name or address</label>
+                    <input type="text" id="vnSearch" placeholder="Search shop or address..." aria-label="Search vendors by name or address">
                 </div>
-                <button class="primary-btn" id="addVendorBtn"><i class="bi bi-plus-lg"></i> Add Vendor</button>
+                <button type="button" class="primary-btn" id="addVendorBtn">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i> Add Vendor
+                </button>
             </div>
 
             <div class="content-card table-card">
@@ -387,7 +407,7 @@
             <div id="vnNoticePanel"></div>
         </div>
 
-        <input type="file" id="bkHiddenFile" accept=".pdf,.doc,.docx" hidden>`;
+        <input type="file" id="bkHiddenFile" accept=".pdf,.doc,.docx" aria-label="Choose a syllabus file" hidden>`;
     }
 
     // ---------- Page logic ----------
@@ -423,7 +443,7 @@
                 return;
             }
             box.innerHTML = enabled.map(function (b) {
-                return `<span class="ai-chip"><i class="bi bi-check-circle-fill"></i> ${esc(b.title)}</span>`;
+                return `<span class="ai-chip"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> ${esc(b.title)}</span>`;
             }).join("");
         }
 
@@ -446,11 +466,11 @@
             } else {
                 tbody.innerHTML = list.map(function (b) {
                     const fileCell = b.file
-                        ? `<span class="file-pill"><i class="bi bi-file-earmark-pdf-fill"></i> ${esc(b.file.name)} <small>(${formatSize(b.file.size)})</small></span>`
+                        ? `<span class="file-pill"><i class="bi bi-file-earmark-pdf-fill" aria-hidden="true"></i> ${esc(b.file.name)} <small>(${formatSize(b.file.size)})</small></span>`
                         : `<span class="text-muted small">Upload nahi hua</span>`;
 
                     const vendorCell = b.vendors.length
-                        ? b.vendors.map(id => `<span class="vendor-chip"><i class="bi bi-shop"></i> ${esc(vendorName(id))}</span>`).join("")
+                        ? b.vendors.map(id => `<span class="vendor-chip"><i class="bi bi-shop" aria-hidden="true"></i> ${esc(vendorName(id))}</span>`).join("")
                         : `<span class="text-muted small">Vendor link nahi</span>`;
 
                     let aiCell = "";
@@ -458,9 +478,9 @@
                         // AI access sirf tab on ho sakta hai jab syllabus upload ho
                         aiCell = b.file
                             ? `<td><div class="form-check form-switch">
-                                   <input class="form-check-input" type="checkbox" data-ai="${b.id}" ${b.ai ? "checked" : ""}>
+                                   <input class="form-check-input" type="checkbox" data-ai="${b.id}" aria-label="Enable AI access for ${esc(b.title)}" title="Enable AI access" ${b.ai ? "checked" : ""}>
                                </div></td>`
-                            : `<td><span class="text-muted small" title="Pehle syllabus upload karo"><i class="bi bi-lock-fill"></i> Pehle upload karo</span></td>`;
+                            : `<td><span class="text-muted small" title="Pehle syllabus upload karo"><i class="bi bi-lock-fill" aria-hidden="true"></i> Pehle upload karo</span></td>`;
                     }
 
                     return `
@@ -474,10 +494,11 @@
                         <td class="wrap-cell">${vendorCell}</td>
                         ${aiCell}
                         <td class="text-end">
-                            <button class="outline-btn small-btn" data-upload="${b.id}">
-                                <i class="bi bi-upload"></i> ${b.file ? "Replace" : "Upload"}</button>
-                            <button class="icon-btn" data-edit="${b.id}" title="Edit"><i class="bi bi-pencil"></i></button>
-                            <button class="icon-btn" data-delete="${b.id}" title="Delete"><i class="bi bi-trash"></i></button>
+                            <button type="button" class="outline-btn small-btn" data-upload="${b.id}" aria-label="${b.file ? "Replace" : "Upload"} syllabus for ${esc(b.title)}" title="${b.file ? "Replace syllabus file" : "Upload syllabus file"}">
+                                <i class="bi bi-upload" aria-hidden="true"></i> ${b.file ? "Replace" : "Upload"}
+                            </button>
+                            <button type="button" class="icon-btn" data-edit="${b.id}" title="Edit ${esc(b.title)}" aria-label="Edit ${esc(b.title)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                            <button type="button" class="icon-btn" data-delete="${b.id}" title="Delete ${esc(b.title)}" aria-label="Delete ${esc(b.title)}"><i class="bi bi-trash" aria-hidden="true"></i></button>
                         </td>
                     </tr>`;
                 }).join("");
@@ -515,12 +536,12 @@
                     <tr>
                         <td>
                             <strong>${esc(v.name)}</strong>
-                            <div class="sub-text"><i class="bi bi-geo-alt"></i> ${esc(v.address)}</div>
+                            <div class="sub-text"><i class="bi bi-geo-alt" aria-hidden="true"></i> ${esc(v.address)}</div>
                         </td>
                         <td><a class="tel-link" href="tel:${esc(v.phone)}">${esc(v.phone)}</a></td>
                         <td class="wrap-cell">${booksCell}</td>
                         <td class="text-end">
-                            <button class="icon-btn" data-vdelete="${v.id}" title="Delete"><i class="bi bi-trash"></i></button>
+                            <button type="button" class="icon-btn" data-vdelete="${v.id}" title="Delete ${esc(v.name)}" aria-label="Delete vendor ${esc(v.name)}"><i class="bi bi-trash" aria-hidden="true"></i></button>
                         </td>
                     </tr>`;
                 }).join("");

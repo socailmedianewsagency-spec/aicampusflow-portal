@@ -1,5 +1,5 @@
-// Student Profile module — Final Frontend Update
-// Uses RoleScope, student master data and shared module APIs.
+// Student Profile module — Report Card PDF update
+// Uses role-scoped student data and shared module APIs.
 
 (function () {
     "use strict";
@@ -273,7 +273,7 @@
 
     function renderHomeworkRows(homework) {
         if (!homework.length) {
-            return `<p class="sub-text mb-0">No assigned homework for this student’s class.</p>`;
+            return `<p class="sub-text mb-0">No assigned homework for this student's class.</p>`;
         }
 
         return `
@@ -301,12 +301,167 @@
         `;
     }
 
-    function renderExamResults(results) {
-        if (!results.length) {
-            return `<p class="sub-text mb-0">No exam results have been recorded yet.</p>`;
+    // ---------- Report Card PDF ----------
+
+    function reportCardDocument(student, results) {
+        const schoolName = String(
+            (window.AppConfig && window.AppConfig.schoolName) || "AI Campus Flow"
+        );
+
+        const rows = (Array.isArray(results) ? results : []).map(result => {
+            const obtained = Number(result.obtainedMarks) || 0;
+            const total = Number(result.totalMarks) || 0;
+
+            const percentage = result.percentage == null
+                ? (total > 0 ? (obtained / total) * 100 : 0)
+                : Number(result.percentage) || 0;
+
+            return `
+                <tr>
+                    <td>${esc(result.examName || "Assessment")}</td>
+                    <td>${esc(result.subject || "-")}</td>
+                    <td>${obtained}</td>
+                    <td>${total}</td>
+                    <td>${percentage.toFixed(1)}%</td>
+                    <td>${esc(result.grade || "-")}</td>
+                </tr>`;
+        }).join("");
+
+        const studentName = nameOf(student);
+        const studentClass = classDisplay(student);
+        const roll = rollOf(student);
+
+        const generated = new Date().toLocaleDateString("en-GB", {
+            day: "2-digit",
+            month: "long",
+            year: "numeric"
+        });
+
+        return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(studentName)} - Report Card</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:32px;color:#17233c;background:#fff;font-family:Arial,Helvetica,sans-serif;font-size:12px}
+.sheet{max-width:900px;margin:0 auto;border:1px solid #d9e0eb;padding:34px}
+.header{text-align:center;border-bottom:3px solid #3157d5;padding-bottom:18px;margin-bottom:24px}
+.header h1{margin:0 0 6px;font-size:25px;color:#1d3678}
+.header p{margin:0;color:#64748b;font-size:13px}
+.report-title{text-align:center;margin:20px 0;font-size:19px;letter-spacing:1px;text-transform:uppercase}
+.student-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 24px}
+.field{padding:10px 12px;border:1px solid #dfe5ee;border-radius:5px}
+.field span{display:block;color:#64748b;font-size:10px;text-transform:uppercase;margin-bottom:5px}
+.field strong{font-size:13px}
+.results{width:100%;border-collapse:collapse;margin-top:12px}
+.results th,.results td{padding:11px 9px;border:1px solid #cfd7e3;text-align:left}
+.results th{background:#edf2ff;color:#203b83;font-size:10px;text-transform:uppercase}
+.results td{text-align:left}
+.empty{text-align:center;padding:22px;color:#64748b;border:1px solid #dfe5ee}
+.footer{display:grid;grid-template-columns:1fr 1fr;gap:50px;margin-top:75px}
+.signature{padding-top:9px;border-top:1px solid #334155;text-align:center;font-size:11px}
+.generated{text-align:right;color:#64748b;font-size:10px;margin-top:28px}
+@page{size:A4;margin:14mm}
+@media print{
+    body{padding:0}
+    .sheet{max-width:none;border:0;padding:0;min-height:265mm}
+    .no-print{display:none!important}
+}
+@media(max-width:600px){
+    body{padding:10px}
+    .sheet{padding:16px}
+    .student-grid{grid-template-columns:1fr}
+    .footer{gap:30px}
+}
+</style>
+</head>
+<body>
+<main class="sheet">
+<header class="header">
+    <h1>${esc(schoolName)}</h1>
+    <p>School &amp; College Management Portal</p>
+</header>
+<h2 class="report-title">Student Report Card</h2>
+<section class="student-grid">
+    <div class="field"><span>Student Name</span><strong>${esc(studentName)}</strong></div>
+    <div class="field"><span>Class / Section</span><strong>${esc(studentClass)}</strong></div>
+    <div class="field"><span>Roll Number</span><strong>${esc(roll)}</strong></div>
+    <div class="field"><span>Report Date</span><strong>${esc(generated)}</strong></div>
+</section>
+<h3>Examination Results</h3>
+${rows
+    ? `<table class="results">
+        <thead>
+            <tr>
+                <th>Examination</th>
+                <th>Subject</th>
+                <th>Obtained</th>
+                <th>Total</th>
+                <th>Percentage</th>
+                <th>Grade</th>
+            </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+    </table>`
+    : `<div class="empty">No examination results have been recorded for this student.</div>`
+}
+<section class="footer">
+    <div class="signature">Class Teacher Signature</div>
+    <div class="signature">Principal / Head Signature</div>
+</section>
+<div class="generated">Generated on ${esc(generated)}</div>
+</main>
+<script>
+window.addEventListener("load",function(){
+    window.setTimeout(function(){
+        window.focus();
+        window.print();
+    },250);
+});
+<\/script>
+</body>
+</html>`;
+    }
+
+    function downloadReportCard(student, results) {
+        const reportWindow = window.open("", "_blank");
+
+        if (!reportWindow) {
+            alert("The report card window was blocked. Allow pop-ups for this site and try again.");
+            return;
         }
 
-        return `
+        reportWindow.opener = null;
+        reportWindow.document.open();
+        reportWindow.document.write(
+            reportCardDocument(student, results)
+        );
+        reportWindow.document.close();
+    }
+
+    function renderExamResults(results, student) {
+        const reportButton = `
+            <div class="sp-report-actions">
+                <button
+                    type="button"
+                    class="primary-btn small-btn"
+                    id="spDownloadReportCard"
+                    aria-label="Download report card as PDF"
+                    title="Download report card as PDF"
+                >
+                    <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                    Download Report Card (PDF)
+                </button>
+            </div>`;
+
+        if (!results.length) {
+            return reportButton +
+                `<p class="sub-text mb-0">No exam results have been recorded yet.</p>`;
+        }
+
+        return reportButton + `
             <div class="table-responsive">
                 <table class="table table-sm align-middle sp-table">
                     <thead>
@@ -626,7 +781,7 @@
                 renderHomeworkRows(homework))}
 
             ${section("Exam Results", "bi-award",
-                renderExamResults(examResults))}
+                renderExamResults(examResults, student))}
 
             ${section("Fee Status", "bi-cash-coin", `
                 <div class="sp-kvs">
@@ -642,6 +797,17 @@
             ${section("Complaint Conversations", "bi-chat-left-text",
                 renderComplaintThreads(complaints))}
         `;
+
+        // ---------- Report Card PDF ----------
+
+        const reportButton =
+            document.getElementById("spDownloadReportCard");
+
+        if (reportButton) {
+            reportButton.addEventListener("click", function () {
+                downloadReportCard(student, examResults);
+            });
+        }
 
         // ---------- Parent Phone Edit ----------
 
@@ -668,7 +834,7 @@
                 if (typeof window.logAudit === "function") {
                     window.logAudit(
                         "Students",
-                        name + " ke parent contact number update kiya"
+                        "Updated the parent contact number for " + name
                     );
                 }
 
@@ -719,7 +885,7 @@
                 if (changed && typeof window.logAudit === "function") {
                     window.logAudit(
                         "Student Profile",
-                        name + " ke driver phone / bus number plate details update kiye"
+                        "Updated driver phone and bus number plate details for " + name
                     );
                 }
 
@@ -889,7 +1055,7 @@
 
             if (!row) return;
 
-            // Buttons and controls must not open the profile panel.
+            // Interactive controls must not open the profile panel.
             if (event.target.closest(
                 "button, a, input, select, label, .icon-btn"
             )) {

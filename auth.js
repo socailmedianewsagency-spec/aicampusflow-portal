@@ -3,12 +3,36 @@
 
 (function () {
 
+    // Shared academic subject catalogue used by registration and academic modules.
+    const MASTER_SUBJECTS = Object.freeze([
+        "English",
+        "Urdu",
+        "Mathematics",
+        "Physics",
+        "Chemistry",
+        "Biology",
+        "Computer Science",
+        "Islamiat",
+        "Pakistan Studies",
+        "General Science",
+        "Tarjuma-tul-Quran",
+        "Economics",
+        "Accounting",
+        "Statistics",
+        "Civics",
+        "Education",
+        "History",
+        "Geography"
+    ]);
+
+    window.SchoolSubjects = MASTER_SUBJECTS;
+
     const USERS_KEY = "edumanage_users";
     const SESSION_KEY = "edumanage_session";
     const QA_SESSION_KEY = "edumanage_qa_session";
 
     // QA mode is enabled only by the exact ?demo=1 query parameter.
-    // This is a UI/testing switch, NOT a security boundary.
+    // This is a UI/testing switch, not a security boundary.
     const DEMO_MODE = new URLSearchParams(window.location.search).get("demo") === "1";
     const DEMO_PASSWORD = "12345678";
     const DEMO_USERNAMES = ["principal", "admin", "teacher", "accountant", "parent"];
@@ -1136,19 +1160,7 @@
 
         ];
 
-        const SUBJECT_OPTIONS = [
-
-            "Urdu",
-            "English",
-            "Mathematics",
-            "Science",
-            "Islamiat",
-            "Social Studies",
-            "Computer",
-            "General Science",
-            "Other"
-
-        ];
+        const SUBJECT_OPTIONS = window.SchoolSubjects.slice();
 
         const classOptions =
             `<option value="" disabled selected>Select class...</option>` +
@@ -2530,7 +2542,7 @@
 
         });
 
-        // ---------- Forgot Password Helper ----------
+        // ---------- Account Recovery ----------
 
         $("forgotBtn").addEventListener("click", function () {
 
@@ -2562,7 +2574,7 @@
             result.hidden = false;
 
             result.textContent =
-                "Agar account mojood hai to password reset instructions bhej di gayi hain.";
+                "If the account exists, password reset instructions will be sent to the registered contact method.";
 
         });
 

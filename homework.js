@@ -19,16 +19,36 @@
         "1st Year", "2nd Year"
     ];
 
-    const SUBJECTS = [
-        "Urdu",
+    const SUBJECTS = (window.SchoolSubjects || [
         "English",
+        "Urdu",
         "Mathematics",
-        "Science",
+        "Physics",
+        "Chemistry",
+        "Biology",
+        "Computer Science",
         "Islamiat",
-        "Social Studies",
-        "Computer",
-        "Other"
-    ];
+        "Pakistan Studies",
+        "General Science",
+        "Tarjuma-tul-Quran",
+        "Economics",
+        "Accounting",
+        "Statistics",
+        "Civics",
+        "Education",
+        "History",
+        "Geography"
+    ]).slice();
+
+    function normalizeSubject(value) {
+        const subject = String(value || "").trim();
+        const aliases = {
+            "science": "General Science",
+            "computer": "Computer Science",
+            "social studies": "Pakistan Studies"
+        };
+        return aliases[subject.toLowerCase()] || subject;
+    }
 
     function esc(value) {
         const node = document.createElement("div");
@@ -36,7 +56,7 @@
         return node.innerHTML;
     }
 
-    // Pakistan mobile ko Wapio/n8n international format mein convert karo.
+    // Convert Pakistani mobile numbers to international format for notification delivery.
     function toWhatsAppPhone(phone) {
         const digits = String(phone || "").replace(/\D/g, "");
 
@@ -67,6 +87,18 @@
         return window.RoleScope
             ? window.RoleScope.getUser()
             : null;
+    }
+
+    function linkedChild() {
+        return window.RoleScope && typeof window.RoleScope.getLinkedStudent === "function"
+            ? window.RoleScope.getLinkedStudent()
+            : null;
+    }
+
+    function linkedChildName() {
+        const child = linkedChild();
+        const user = currentUser();
+        return (child && child.name) || (user && user.childName) || "Your Child";
     }
 
     function isParent() {
@@ -175,7 +207,7 @@
                             normalizeClass(row.className) ===
                             normalizeClass(className)
                     )
-                    .map(row => row.subject)
+                    .map(row => normalizeSubject(row.subject))
                     .filter(Boolean)
             )
         );
@@ -248,13 +280,14 @@
             id: Number(item.id),
             cls: String(item.cls || item.className || ""),
             section: String(item.section || ""),
-            subject: String(item.subject || "Other"),
+            subject: normalizeSubject(item.subject || "General Science"),
             title: String(item.title || ""),
             details: String(item.details || ""),
             due: String(item.due || ""),
             by: String(item.by || ""),
             created: String(item.created || ""),
-            createdById: item.createdById == null ? null : Number(item.createdById)
+            createdById: item.createdById == null ? null : Number(item.createdById),
+            teacherName: String(item.teacherName || "")
         };
     });
     homeworkNeedsDemoSeed = !homeworkLoad.exists;
@@ -276,7 +309,7 @@
             studentName: String(item.studentName || item.student || ""),
             className: String(item.className || item.cls || ""),
             section: String(item.section || ""),
-            subject: String(item.subject || ""),
+            subject: normalizeSubject(item.subject || ""),
             examName: String(item.examName || item.exam || "Assessment"),
             obtainedMarks: obtained,
             totalMarks: total,
@@ -344,7 +377,7 @@
     function notifyHomeworkParents(record) {
 
         if (!window.N8NBridge || typeof window.N8NBridge.send !== "function") {
-            console.error("[Homework WhatsApp] n8n bridge is not loaded.");
+            console.error("[Homework WhatsApp] The notification service is unavailable.");
             return;
         }
 
@@ -406,27 +439,49 @@
         );
 
         if (!recipients.length) {
-            console.warn("[Homework WhatsApp] Is class/section mein koi student recipient nahi mila.");
+            console.warn("[Homework WhatsApp] No students matched the selected class and section.");
         }
+    }
+
+    // Demo homework teacher attribution is based on subject.
+    function demoTeacherForSubject(subject) {
+        const key = String(subject || "").trim().toLowerCase();
+        const mapping = {
+            "mathematics": "Sir Kamran Ahmed",
+            "math": "Sir Kamran Ahmed",
+            "english": "Miss Ayesha Tariq",
+            "english & literature": "Miss Ayesha Tariq",
+            "science": "Sir Bilal Hassan",
+            "general science": "Sir Bilal Hassan",
+            "physics": "Sir Bilal Hassan",
+            "chemistry": "Sir Bilal Hassan",
+            "biology": "Sir Bilal Hassan",
+            "computer": "Miss Sana Malik",
+            "computer science": "Miss Sana Malik",
+            "urdu": "Sir Usman Ghani",
+            "islamiat": "Sir Usman Ghani"
+        };
+        return mapping[key] || "School Academic Office";
     }
 
     function seedDemoHomework() {
         const samples = [
             { cls: "5", subject: "Mathematics", title: "Fractions and Decimals", details: "Complete Exercise 4.2, questions 1–6.", dueOffset: 2 },
             { cls: "5", subject: "English", title: "Reading Comprehension", details: "Read the passage and answer the short questions in your notebook.", dueOffset: 3 },
-            { cls: "5", subject: "Science", title: "Parts of a Plant", details: "Draw and label a flowering plant.", dueOffset: 4 },
+            { cls: "5", subject: "General Science", title: "Parts of a Plant", details: "Draw and label a flowering plant.", dueOffset: 4 },
 
             { cls: "6", subject: "English", title: "Tenses Practice", details: "Write five sentences each in present and past tense.", dueOffset: 2 },
-            { cls: "6", subject: "Urdu", title: "Mazmoon: Mera Watan", details: "Write a short essay in your Urdu notebook.", dueOffset: 3 },
+            { cls: "6", subject: "Urdu", title: "Essay: My Country", details: "Write a short essay about your country in your Urdu notebook.", dueOffset: 3 },
             { cls: "6", subject: "Mathematics", title: "LCM and HCF", details: "Solve questions 2–8 from the class worksheet.", dueOffset: 4 },
 
-            { cls: "7", subject: "Science", title: "Human Digestive System", details: "Draw a labelled diagram and revise the chapter.", dueOffset: 2 },
+            { cls: "7", subject: "General Science", title: "Human Digestive System", details: "Draw a labelled diagram and revise the chapter.", dueOffset: 2 },
             { cls: "7", subject: "Mathematics", title: "Algebraic Expressions", details: "Simplify questions 1–10.", dueOffset: 3 },
             { cls: "7", subject: "English", title: "Comprehension Worksheet", details: "Complete the passage-based worksheet.", dueOffset: 5 },
 
             { cls: "8", subject: "English", title: "Active and Passive Voice", details: "Convert ten sentences into passive voice.", dueOffset: 2 },
-            { cls: "8", subject: "Urdu", title: "Khulasa Nigari", details: "Write the summary of the assigned lesson.", dueOffset: 3 },
-            { cls: "8", subject: "Mathematics", title: "Linear Equations", details: "Solve Exercise 6.1, questions 1–8.", dueOffset: 4 }
+            { cls: "8", subject: "Urdu", title: "Summary Writing", details: "Write a summary of the assigned lesson.", dueOffset: 3 },
+            { cls: "8", subject: "Mathematics", title: "Linear Equations", details: "Solve Exercise 6.1, questions 1–8.", dueOffset: 4 },
+            { cls: "8", subject: "Computer Science", title: "Introduction to Spreadsheets", details: "Create a simple spreadsheet and practise entering formulas.", dueOffset: 5 }
         ];
 
         const dateOffset = days => {
@@ -446,26 +501,18 @@
         });
 
         items = samples.map((sample, index) => {
-            const clsStudents = allMasterStudents().filter(
-                student => normalizeClass(student.cls) === normalizeClass(sample.cls)
-            );
-
-            const teacherLabel = {
-                "5": "Teacher",
-                "6": "Miss Ayesha",
-                "7": "Sir Bilal",
-                "8": "Miss Sana"
-            }[sample.cls] || "School staff";
+            const teacherLabel = demoTeacherForSubject(sample.subject);
 
             return {
                 id: index + 1,
                 cls: sample.cls,
                 section: "A",
-                subject: sample.subject,
+                subject: normalizeSubject(sample.subject),
                 title: sample.title,
                 details: sample.details,
                 due: dateOffset(sample.dueOffset),
                 by: teacherLabel,
+                teacherName: teacherLabel,
                 createdById: null,
                 created: today()
             };
@@ -475,12 +522,37 @@
         homeworkNeedsDemoSeed = false;
     }
 
+    function migrateDemoHomeworkAttribution() {
+        let changed = false;
+
+        items.forEach(function (item) {
+            // Demo seed entries use IDs 1..13 and have no authenticated creator ID.
+            // User-created homework keeps its actual assigned creator.
+            if (item.createdById != null || Number(item.id) < 1 || Number(item.id) > 13) {
+                return;
+            }
+
+            const expectedTeacher = demoTeacherForSubject(item.subject);
+            if (!expectedTeacher) return;
+
+            if (item.by !== expectedTeacher || item.teacherName !== expectedTeacher) {
+                item.by = expectedTeacher;
+                item.teacherName = expectedTeacher;
+                changed = true;
+            }
+        });
+
+        if (changed) save();
+    }
+
+    migrateDemoHomeworkAttribution();
+
     function seedDemoResults() {
         const students = allMasterStudents();
         const subjectsByClass = {
-            "5": ["Mathematics", "English", "Science"],
+            "5": ["Mathematics", "English", "General Science"],
             "6": ["English", "Urdu", "Mathematics"],
-            "7": ["Science", "Mathematics", "English"],
+            "7": ["General Science", "Mathematics", "English"],
             "8": ["English", "Urdu", "Mathematics"]
         };
 
@@ -494,7 +566,7 @@
         const teacherBySubject = {
             "5": {},
             "6": { "English": null, "Urdu": null, "Mathematics": null },
-            "7": { "Science": null, "Mathematics": null, "English": null },
+            "7": { "General Science": null, "Mathematics": null, "English": null },
             "8": { "English": null, "Urdu": null, "Mathematics": null }
         };
 
@@ -647,7 +719,7 @@
                 record.subject,
                 currentUser() && currentUser().id
             )) {
-                return { ok: false, message: "This class/subject is not assigned to your account." };
+                return { ok: false, message: "This class and subject are not assigned to your account." };
             }
         }
 
@@ -740,6 +812,20 @@
 
     function visibleItems() {
         return filterByRole(items);
+    }
+
+    function assignedByName(item) {
+        if (item.createdById != null && window.UserStore) {
+            const creator = window.UserStore.byId(item.createdById);
+            if (creator && creator.name) return creator.name;
+        }
+
+        const recordedName = String(item.teacherName || item.by || "").trim();
+        if (recordedName && !/^(teacher|assigned by teacher|school staff)$/i.test(recordedName)) {
+            return recordedName;
+        }
+
+        return demoTeacherForSubject(item.subject);
     }
 
     // ==================================================
@@ -841,13 +927,13 @@
             <div class="hw-subtabs" role="tablist" aria-label="Homework and results">
 
                 <button type="button" class="hw-subtab active" id="hwTabHomework"
-                    aria-selected="true">
-                    <i class="bi bi-journal-text"></i> Assigned Homework
+                    aria-selected="true" aria-controls="hwHomeworkPanel">
+                    <i class="bi bi-journal-text" aria-hidden="true"></i> ${isParent() ? "Homework" : "Assigned Homework"}
                 </button>
 
                 <button type="button" class="hw-subtab" id="hwTabResults"
-                    aria-selected="false">
-                    <i class="bi bi-award"></i> Results / Marks
+                    aria-selected="false" aria-controls="hwResultsPanel">
+                    <i class="bi bi-award" aria-hidden="true"></i> ${isParent() ? "Exam Results" : "Results / Marks"}
                 </button>
 
             </div>
@@ -877,9 +963,11 @@
 
                         : `
 
+                            <label class="visually-hidden" for="hwClassFilter">Filter homework by class</label>
                             <select
                                 class="form-select filter-select"
                                 id="hwClassFilter"
+                                aria-label="Filter homework by class"
                             >
 
                                 <option value="">
@@ -897,9 +985,11 @@
                         `
                 }
 
+                <label class="visually-hidden" for="hwWhen">Filter homework by due date</label>
                 <select
                     class="form-select filter-select"
                     id="hwWhen"
+                    aria-label="Filter homework by due date"
                 >
 
                     <option value="active">
@@ -920,6 +1010,9 @@
                             <button
                                 class="primary-btn"
                                 id="hwAddBtn"
+                                type="button"
+                                aria-label="Assign homework"
+                                title="Assign homework"
                             >
                                 <i class="bi bi-plus-lg"></i>
                                 Assign Homework
@@ -937,7 +1030,7 @@
                 <div class="card-heading">
 
                     <div>
-                        <h5>Daily Homework</h5>
+                        <h5>${isParent() ? `${esc(linkedChildName())}'s Homework` : "Daily Homework"}</h5>
                         <p id="hwCount"></p>
                     </div>
 
@@ -965,8 +1058,8 @@
                 <div class="content-card">
                     <div class="card-heading">
                         <div>
-                            <h5>Exam Results</h5>
-                            <p>Linked student ke subject-wise marks.</p>
+                            <h5>${isParent() ? `${esc(linkedChildName())}'s Exam Results` : "Exam Results"}</h5>
+                            <p>${isParent() ? `Subject-wise examination results for ${esc(linkedChildName())}.` : "Subject-wise examination results for the linked student."}</p>
                         </div>
                     </div>
                     <div id="resultsParentView"></div>
@@ -987,7 +1080,7 @@
                 <div class="card-heading">
                     <div>
                         <h5>Results / Marks Entry</h5>
-                        <p>Class aur subject select karein, phir students ke marks enter karke save karein.</p>
+                        <p>Select a class and subject, enter each student’s marks, and save the results.</p>
                     </div>
                     <span class="card-badge">Exam Results</span>
                 </div>
@@ -1064,7 +1157,7 @@
                 <div class="card-heading">
                     <div>
                         <h5>Saved Results</h5>
-                        <p>Selected class/subject ke previously saved records.</p>
+                        <p>Previously saved records for the selected class and subject.</p>
                     </div>
                 </div>
                 <div id="resultsSavedTable"></div>
@@ -1120,7 +1213,7 @@
 
         document.getElementById("hwCount")
             .textContent =
-                rows.length + " homework record(s)";
+                rows.length + (rows.length === 1 ? " homework record" : " homework records");
 
         if (!rows.length) {
 
@@ -1196,7 +1289,7 @@
                         }
 
                         <small>
-                            Assigned by ${esc(item.by || "School staff")}
+                            Assigned by ${esc(assignedByName(item))}
                             · ${esc(item.created || "")}
                         </small>
 
@@ -1211,7 +1304,8 @@
                                     class="icon-btn"
                                     type="button"
                                     data-hwdel="${item.id}"
-                                    title="Delete homework"
+                                    title="Delete homework: ${esc(item.title)}"
+                                    aria-label="Delete homework: ${esc(item.title)}"
                                 >
                                     <i class="bi bi-trash"></i>
                                 </button>
@@ -1260,6 +1354,7 @@
                                 class="btn-close"
                                 data-bs-dismiss="modal"
                                 aria-label="Close"
+                                title="Close"
                             ></button>
 
                         </div>
@@ -1360,13 +1455,14 @@
 
                                     <div class="col-12">
 
-                                        <label class="form-label">
+                                        <label class="form-label" id="hwPreviewLabel">
                                             Message Preview
                                         </label>
 
                                         <pre
                                             class="hw-preview"
                                             id="hwPreview"
+                                            aria-labelledby="hwPreviewLabel"
                                         ></pre>
 
                                     </div>
@@ -1544,7 +1640,7 @@
             const cls =
                 normalizeClass(value("hwClass"));
 
-            const subject = value("hwSubject");
+            const subject = normalizeSubject(value("hwSubject"));
 
             const user = currentUser();
 
@@ -1554,7 +1650,7 @@
 
                 const allowed = teacherAssignments().some(row =>
                     normalizeClass(row.className) === cls &&
-                    String(row.subject || "").trim().toLowerCase() ===
+                    normalizeSubject(row.subject).toLowerCase() ===
                         subject.toLowerCase()
                 );
 
@@ -1590,6 +1686,8 @@
 
                 by: window.AppConfig.currentUser || "School staff",
 
+                teacherName: window.AppConfig.currentUser || "School staff",
+
                 createdById:
                     user ? Number(user.id) : null,
 
@@ -1622,7 +1720,7 @@
                 );
             }
 
-            // Record save hone ke baad selected class/section ke parents ko alert bhejo.
+            // Send parent notifications after the homework record has been saved.
             notifyHomeworkParents(record);
 
             bootstrap.Modal.getOrCreateInstance(
@@ -1699,7 +1797,7 @@
         const tbody = document.getElementById("resultsEntryRows");
 
         if (!cls || !subject || !exam || !Number.isFinite(total) || total <= 0) {
-            showResultsFeedback("Class, subject, exam aur valid total marks select karein.", "error");
+            showResultsFeedback("Select a class, subject and exam, then enter valid total marks.", "error");
             return;
         }
 
@@ -1737,6 +1835,7 @@
                     <td>
                         <input type="number" class="form-control result-obtained"
                             min="0" max="${total}" step="0.5"
+                            aria-label="Marks obtained by ${esc(student.name)}"
                             value="${existing ? Number(existing.obtainedMarks) : ""}"
                             placeholder="0–${total}">
                     </td>
@@ -1762,7 +1861,7 @@
             students.length + " students loaded · " + subject + " · " + exam;
 
         renderSavedResults();
-        showResultsFeedback("Students loaded. Marks enter karke Save Marks press karein.", "success");
+        showResultsFeedback("Students loaded. Enter the marks and select Save Marks.", "success");
     }
 
     function renderSavedResults() {
@@ -1842,7 +1941,7 @@
 
             const obtained = Number(input.value);
             if (!Number.isFinite(obtained) || obtained < 0 || obtained > totalMarks) {
-                showResultsFeedback("Har obtained mark 0 se total marks ke darmiyan hona chahiye.", "error");
+                showResultsFeedback("Each obtained mark must be between zero and the total marks.", "error");
                 input.focus();
                 return;
             }
@@ -1858,7 +1957,7 @@
         }
 
         if (!pending.length) {
-            showResultsFeedback("Kam az kam aik student ke marks enter karein.", "error");
+            showResultsFeedback("Enter marks for at least one student.", "error");
             return;
         }
 

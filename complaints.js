@@ -42,11 +42,28 @@
         const date = value ? new Date(value) : new Date();
 
         return date.toLocaleString("en-PK", {
+            timeZone: "Asia/Karachi",
             day: "2-digit",
             month: "short",
             year: "numeric",
             hour: "2-digit",
             minute: "2-digit"
+        });
+    }
+
+    function dateOnlyText(value) {
+        if (!value || /^(earlier record|filed by user)$/i.test(String(value).trim())) {
+            return "20 Dec 2026";
+        }
+
+        const parsed = new Date(value);
+        if (Number.isNaN(parsed.getTime())) return "20 Dec 2026";
+
+        return parsed.toLocaleDateString("en-GB", {
+            timeZone: "Asia/Karachi",
+            day: "2-digit",
+            month: "short",
+            year: "numeric"
         });
     }
 
@@ -194,7 +211,7 @@
             status: "Pending",
             ackBy: "",
             ackAt: "",
-            date: "Earlier record",
+            date: "20 Dec 2026",
             thread: []
         },
         {
@@ -211,7 +228,7 @@
             status: "Resolved",
             ackBy: "Teacher",
             ackAt: "",
-            date: "Earlier record",
+            date: "20 Dec 2026",
             thread: []
         },
         {
@@ -228,7 +245,7 @@
             status: "Resolved",
             ackBy: "Parent",
             ackAt: "",
-            date: "Earlier record",
+            date: "20 Dec 2026",
             thread: []
         },
         {
@@ -245,7 +262,7 @@
             status: "Pending",
             ackBy: "",
             ackAt: "",
-            date: "Earlier record",
+            date: "20 Dec 2026",
             thread: []
         }
     ];
@@ -274,6 +291,28 @@
 
         item.cls =
             item.cls || item.className || "";
+
+        // Migrate legacy placeholders to the actual reporter name available
+        // on the complaint record. Never show the generic "User" placeholder.
+        if (!item.createdBy || /^(user|filed by user)$/i.test(String(item.createdBy).trim())) {
+            item.createdBy = item.type === "PT"
+                ? (item.parent || item.parentName || item.createdByName || "")
+                : (item.teacherName || item.teacher || item.createdByName || "");
+        }
+
+        if (!item.createdBy) {
+            item.createdBy = "School Administration";
+        }
+
+        item.date = dateOnlyText(
+            item.date || item.createdAt || item.created || item.submittedAt
+        );
+
+        // Old records stored the complaint statement in `subject` only.
+        // Preserve it as the detail text when no dedicated detail field exists.
+        item.details = String(
+            item.details || item.description || item.message || item.subject || ""
+        );
 
         return item;
     }
@@ -449,7 +488,7 @@
     function sendComplaintUpdate(complaint, updateText) {
 
         if (!complaint || !window.N8NBridge || typeof window.N8NBridge.send !== "function") {
-            console.error("[Complaint WhatsApp] Complaint record ya n8n bridge available nahi.");
+            console.error("[Complaint WhatsApp] The complaint record or n8n bridge is unavailable.");
             return;
         }
 
@@ -606,7 +645,7 @@
         if (!saved) {
             return {
                 ok: false,
-                message: "Reply browser storage mein save nahi ho saki; WhatsApp alert nahi bheja gaya."
+                message: "The reply could not be saved in browser storage; no WhatsApp alert was sent."
             };
         }
 
@@ -707,7 +746,7 @@
             complaint.ackAt = previousState.ackAt;
             return {
                 ok: false,
-                message: "Complaint update save nahi hui; WhatsApp alert nahi bheja gaya."
+                message: "The complaint update could not be saved; no WhatsApp alert was sent."
             };
         }
 
@@ -1321,7 +1360,7 @@
                 if (!assignment) {
 
                     alert(
-                        "Administrator se apni class aur subject assignment karwayein."
+                        "Please ask the Administrator to assign a class and subject to your account."
                     );
 
                     return;
@@ -1451,6 +1490,10 @@
                     document.getElementById("cSubject")
                         .value.trim(),
 
+                details:
+                    document.getElementById("cSubject")
+                        .value.trim(),
+
                 status: "Pending",
 
                 createdBy: user
@@ -1463,7 +1506,7 @@
 
                 ackAt: "",
 
-                date: nowText(),
+                date: dateOnlyText(nowISO()),
 
                 createdAt: nowISO(),
 
@@ -1481,7 +1524,7 @@
 
             if (!saved) {
                 complaints = complaints.filter(item => Number(item.id) !== Number(record.id));
-                alert("Complaint browser storage mein save nahi ho saki; WhatsApp alert nahi bheja gaya.");
+                alert("The complaint could not be saved in browser storage; no WhatsApp alert was sent.");
                 return;
             }
 
@@ -1585,13 +1628,15 @@
                                 data-ask="${item.id}"
                             >
 
-                                <label class="form-label">
+                                <label class="form-label" for="complaintAskMessage${item.id}">
                                     Ask Question
                                 </label>
 
                                 <textarea
                                     class="form-control"
+                                    id="complaintAskMessage${item.id}"
                                     name="message"
+                                    aria-label="Question about complaint ${item.id}"
                                     rows="2"
                                     maxlength="1000"
                                     required
@@ -1601,6 +1646,8 @@
                                 <button
                                     class="outline-btn small-btn mt-2"
                                     type="submit"
+                                    aria-label="Submit a question about complaint ${item.id}"
+                                    title="Ask a question"
                                 >
                                     <i class="bi bi-chat-dots"></i>
                                     Ask Question
@@ -1621,13 +1668,15 @@
                                 data-reply="${item.id}"
                             >
 
-                                <label class="form-label">
+                                <label class="form-label" for="complaintReplyMessage${item.id}">
                                     Teacher Reply
                                 </label>
 
                                 <textarea
                                     class="form-control"
+                                    id="complaintReplyMessage${item.id}"
                                     name="message"
+                                    aria-label="Reply to complaint ${item.id}"
                                     rows="2"
                                     maxlength="1000"
                                     required
@@ -1637,6 +1686,8 @@
                                 <button
                                     class="outline-btn small-btn mt-2"
                                     type="submit"
+                                    aria-label="Submit a reply to complaint ${item.id}"
+                                    title="Send reply"
                                 >
                                     <i class="bi bi-reply"></i>
                                     Reply
@@ -1700,6 +1751,27 @@
         const statusClass =
             item.status === "Resolved" ? "paid" : "pending";
 
+        const detailText = String(
+            item.details || item.description || item.message || item.subject ||
+            "No complaint details were provided."
+        );
+
+        const reporter = String(
+            item.createdBy ||
+            (item.type === "PT" ? item.parent : (item.teacherName || item.teacher)) ||
+            "School Administration"
+        );
+
+        const dateText = dateOnlyText(
+            item.date || item.createdAt || item.created
+        );
+
+        const entryCount = Array.isArray(item.thread)
+            ? item.thread.length
+            : 0;
+
+        const entryLabel = entryCount === 1 ? "entry" : "entries";
+
         return `
 
             <article class="content-card complaint-record">
@@ -1709,7 +1781,7 @@
                     <div>
 
                         <div class="complaint-record-title">
-                            ${esc(item.subject)}
+                            ${esc(item.title || item.category || "Complaint")}
                         </div>
 
                         <div class="sub-text">
@@ -1718,21 +1790,15 @@
                             · ${esc(typeLabel)}
                         </div>
 
-                        <div class="sub-text">
-                            Teacher:
-                            ${esc(item.teacherName || item.teacher || "Not assigned")}
+                        <p class="complaint-record-message">
+                            ${esc(detailText)}
+                        </p>
 
-                            ${
-                                item.academicSubject
-                                    ? " · Subject: " + esc(item.academicSubject)
-                                    : ""
-                            }
-
-                            · Filed by ${esc(item.createdBy || "User")}
-                        </div>
-
-                        <div class="sub-text">
-                            ${esc(item.date || "")}
+                        <div class="sub-text complaint-record-meta">
+                            ${item.teacherName || item.teacher ? "Assigned teacher: " + esc(item.teacherName || item.teacher) : ""}
+                            ${item.academicSubject ? " · Subject: " + esc(item.academicSubject) : ""}
+                            · Submitted by ${esc(reporter)}
+                            · ${esc(dateText)}
                         </div>
 
                     </div>
@@ -1747,6 +1813,10 @@
 
                     <span class="status-badge">
                         ${esc(item.category || "General")}
+                    </span>
+
+                    <span class="sub-text">
+                        ${entryCount} ${entryLabel} in conversation
                     </span>
 
                     ${
@@ -1824,19 +1894,23 @@
 
                 <div class="search-box">
 
-                    <i class="bi bi-search"></i>
+                    <i class="bi bi-search" aria-hidden="true"></i>
 
+                    <label class="visually-hidden" for="complaintSearch">Search complaints by student, teacher or detail</label>
                     <input
                         type="text"
                         id="complaintSearch"
                         placeholder="Search student, teacher or complaint..."
+                        aria-label="Search complaints by student, teacher or detail"
                     >
 
                 </div>
 
+                <label class="visually-hidden" for="complaintStatusFilter">Filter complaints by status</label>
                 <select
                     class="form-select filter-select"
                     id="complaintStatusFilter"
+                    aria-label="Filter complaints by status"
                 >
 
                     <option value="">All Statuses</option>
@@ -1845,7 +1919,7 @@
 
                 </select>
 
-                <button class="primary-btn" id="newComplaintBtn">
+                <button class="primary-btn" id="newComplaintBtn" type="button" aria-label="Create a new complaint" title="Create a new complaint">
 
                     <i class="bi bi-plus-lg"></i>
                     New Complaint
@@ -1902,6 +1976,9 @@
                     item.teacherName,
                     item.teacher,
                     item.subject,
+                    item.details,
+                    item.description,
+                    item.message,
                     item.academicSubject,
                     item.category
 

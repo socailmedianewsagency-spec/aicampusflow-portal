@@ -78,6 +78,23 @@
         return !scope() || scope().canManageFees();
     }
 
+    function linkedChild() {
+        return scope() && typeof scope().getLinkedStudent === "function"
+            ? scope().getLinkedStudent()
+            : null;
+    }
+
+    function linkedChildName() {
+        const child = linkedChild();
+        const user = scope() && typeof scope().getUser === "function"
+            ? scope().getUser()
+            : null;
+
+        return (child && child.name) ||
+            (user && user.childName) ||
+            "Your Child";
+    }
+
     function visibleStudents(all) {
         return scope()
             ? scope().filterStudents(all)
@@ -278,8 +295,11 @@
                     </p>
 
                     <button
+                        type="button"
                         class="outline-btn small-btn"
                         data-step="${key}"
+                        aria-label="Send ${esc(st.title)} WhatsApp reminder"
+                        title="Send ${esc(st.title)} reminder"
                         ${
                             (!st.enabled || !canManage())
                                 ? "disabled"
@@ -356,8 +376,8 @@
             <div class="card-heading mb-2">
 
                 <div>
-                    <h5>Collection Progress</h5>
-                    <p>Is view mein visible students ki fee collection</p>
+                    <h5>${isParent() ? "Payment Progress" : "Collection Progress"}</h5>
+                    <p>${isParent() ? `Fee payment progress for ${esc(linkedChildName())}.` : "Fee collection progress for the visible students."}</p>
                 </div>
 
             </div>
@@ -416,45 +436,67 @@
                 `
         }
 
-        <div class="page-toolbar">
+        ${
+            isParent()
+                ? ""
+                : `
+                    <div class="page-toolbar">
 
-            <div class="search-box">
+                        <div class="search-box">
 
-                <i class="bi bi-search"></i>
+                            <i class="bi bi-search" aria-hidden="true"></i>
 
-                <input
-                    type="text"
-                    id="feeSearch"
-                    placeholder="Search student ya father name..."
-                >
+                            <label
+                                class="visually-hidden"
+                                for="feeSearch"
+                            >
+                                Search students or parent names
+                            </label>
 
-            </div>
+                            <input
+                                type="text"
+                                id="feeSearch"
+                                placeholder="Search student or parent name..."
+                                aria-label="Search students or parent names"
+                            >
 
-            <select
-                class="form-select filter-select"
-                id="feeFilter"
-            >
+                        </div>
 
-                <option value="">All Status</option>
-                <option value="Pending">Pending</option>
-                <option value="Paid">Paid</option>
+                        <label
+                            class="visually-hidden"
+                            for="feeFilter"
+                        >
+                            Filter fee records by payment status
+                        </label>
 
-            </select>
+                        <select
+                            class="form-select filter-select"
+                            id="feeFilter"
+                            aria-label="Filter fee records by payment status"
+                        >
 
-        </div>
+                            <option value="">All Statuses</option>
+                            <option value="Pending">Pending</option>
+                            <option value="Paid">Paid</option>
+
+                        </select>
+
+                    </div>
+                `
+        }
 
         <div class="content-card table-card">
 
             <div class="card-heading">
 
                 <div>
-                    <h5>Fee Records</h5>
+                    <h5>${isParent() ? `${esc(linkedChildName())}'s Fee Details` : "Fee Records"}</h5>
                     <p id="feeCount"></p>
                 </div>
 
             </div>
 
-            <div class="table-responsive">
+            <div class="table-responsive mobile-card-table fee-card-table">
 
                 <table class="table align-middle data-table">
 
@@ -497,7 +539,7 @@
 
             </div>
 
-            <div class="table-responsive">
+            <div class="table-responsive mobile-card-table fee-log-card-table">
 
                 <table class="table align-middle data-table">
 
@@ -600,16 +642,20 @@
 
         function renderRows() {
 
-            const q = searchEl.value.toLowerCase().trim();
+            const q = searchEl
+                ? searchEl.value.toLowerCase().trim()
+                : "";
 
-            const status = filterEl.value;
+            const status = filterEl
+                ? filterEl.value
+                : "";
 
             const list = students.filter(function (s) {
 
                 const matchText =
                     !q ||
-                    s.name.toLowerCase().includes(q) ||
-                    s.father.toLowerCase().includes(q);
+                    String(s.name || "").toLowerCase().includes(q) ||
+                    String(s.father || "").toLowerCase().includes(q);
 
                 return (
                     matchText &&
@@ -622,7 +668,7 @@
                 .textContent =
                     list.length + " of " +
                     students.length +
-                    " students";
+                    (students.length === 1 ? " student" : " students");
 
             const tbody =
                 document.getElementById("feeRows");
@@ -631,7 +677,7 @@
 
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="7" class="empty-state">
+                        <td colspan="7" class="empty-state mobile-card-empty">
                             No fee records linked to this account.
                         </td>
                     </tr>
@@ -670,16 +716,22 @@
 
                                 : `
                                     <button
+                                        type="button"
                                         class="outline-btn small-btn"
                                         data-remind="${s.id}"
+                                        aria-label="Send fee reminder for ${esc(s.name)}"
+                                        title="Send fee reminder"
                                     >
                                         <i class="bi bi-whatsapp"></i>
                                         Send Reminder
                                     </button>
 
                                     <button
+                                        type="button"
                                         class="primary-btn small-btn"
                                         data-pay="${s.id}"
+                                        aria-label="Mark ${esc(s.name)}'s fee as paid"
+                                        title="Mark fee as paid"
                                     >
                                         <i class="bi bi-check2"></i>
                                         Mark Paid
@@ -705,7 +757,7 @@
 
                     <tr>
 
-                        <td>
+                        <td data-label="Student">
 
                             <div class="d-flex align-items-center gap-2">
 
@@ -719,13 +771,13 @@
 
                         </td>
 
-                        <td>${esc(s.cls)}</td>
+                        <td data-label="Class">${esc(s.cls)}</td>
 
-                        <td>${rs(monthlyFee(s.cls))}</td>
+                        <td data-label="Monthly Fee">${rs(monthlyFee(s.cls))}</td>
 
-                        <td>1st of month</td>
+                        <td data-label="Due Date">1st of month</td>
 
-                        <td>
+                        <td data-label="Payment Status">
                             <span class="status-badge ${
                                 isPaid ? "paid" : "pending"
                             }">
@@ -733,9 +785,9 @@
                             </span>
                         </td>
 
-                        <td>${last}</td>
+                        <td data-label="Last Reminder">${last}</td>
 
-                        <td class="text-end">
+                        <td class="text-end" data-label="Actions">
                             ${action}
                         </td>
 
@@ -777,8 +829,8 @@
 
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="6" class="empty-state">
-                            Abhi koi WhatsApp reminder request nahi bheji gayi.
+                        <td colspan="6" class="empty-state mobile-card-empty">
+                            No WhatsApp reminder requests have been sent yet.
                         </td>
                     </tr>
                 `;
@@ -813,6 +865,7 @@
                                 data-fee-phone="${l.id}"
                                 value="${esc(l.phone)}"
                                 placeholder="03XX-XXXXXXX"
+                                aria-label="WhatsApp number for ${esc(l.student)}"
                             >
 
                         `;
@@ -821,8 +874,11 @@
 
                         ? `
                             <button
+                                type="button"
                                 class="outline-btn small-btn"
                                 data-retry="${l.id}"
+                                aria-label="Retry WhatsApp reminder for ${esc(l.student)}"
+                                title="Send or retry WhatsApp reminder"
                             >
                                 <i class="bi bi-arrow-repeat"></i>
                                 Send / Retry
@@ -857,18 +913,18 @@
 
                     <tr>
 
-                        <td>${esc(l.time)}</td>
+                        <td data-label="Time">${esc(l.time)}</td>
 
-                        <td>
+                        <td data-label="Parent / Number">
                             ${esc(l.parent)}
                             <div>${numberCell}</div>
                         </td>
 
-                        <td>${esc(l.student)}</td>
+                        <td data-label="Student">${esc(l.student)}</td>
 
-                        <td>${esc(l.step)}</td>
+                        <td data-label="Reminder Type">${esc(l.step)}</td>
 
-                        <td>
+                        <td data-label="Delivery Status">
 
                             <span class="status-badge ${
                                 ok ? "paid" : "pending"
@@ -882,7 +938,7 @@
 
                         </td>
 
-                        <td class="text-end">
+                        <td class="text-end" data-label="Actions">
                             ${retry}
                         </td>
 
@@ -1160,9 +1216,9 @@
 
         // ---------- Search / Filter ----------
 
-        searchEl.addEventListener("input", renderRows);
+        if (searchEl) searchEl.addEventListener("input", renderRows);
 
-        filterEl.addEventListener("change", renderRows);
+        if (filterEl) filterEl.addEventListener("change", renderRows);
 
         // ---------- Scheduled Reminder Buttons ----------
 

@@ -120,6 +120,24 @@
         return !isParent();
     }
 
+    function linkedChild() {
+        return scope() && typeof scope().getLinkedStudent === "function"
+            ? scope().getLinkedStudent()
+            : null;
+    }
+
+    function linkedChildName() {
+        const child = linkedChild();
+
+        const user = scope() && typeof scope().getUser === "function"
+            ? scope().getUser()
+            : null;
+
+        return (child && child.name) ||
+            (user && user.childName) ||
+            "Your Child";
+    }
+
     function scopedStudents(all) {
         return scope()
             ? scope().filterStudents(all)
@@ -260,9 +278,17 @@
                     `
 
                     : `
+                        <label
+                            class="visually-hidden"
+                            for="attClassFilter"
+                        >
+                            Filter attendance by class
+                        </label>
+
                         <select
                             class="form-select filter-select"
                             id="attClassFilter"
+                            aria-label="Filter attendance by class"
                         >
 
                             <option value="">All Classes</option>
@@ -280,6 +306,9 @@
                         <button
                             class="outline-btn ms-auto"
                             id="markAllBtn"
+                            type="button"
+                            aria-label="Mark all visible students present"
+                            title="Mark all visible students Present"
                         >
                             <i class="bi bi-check2-all"></i>
                             Mark All Present
@@ -288,6 +317,9 @@
                         <button
                             class="primary-btn"
                             id="saveAttBtn"
+                            type="button"
+                            aria-label="Save attendance"
+                            title="Save attendance"
                         >
                             <i class="bi bi-save"></i>
                             Save Attendance
@@ -304,13 +336,13 @@
             <div class="card-heading">
 
                 <div>
-                    <h5>Student Attendance</h5>
+                    <h5>${isParent() ? `${esc(linkedChildName())}'s Attendance` : "Student Attendance"}</h5>
                     <p id="attCount"></p>
                 </div>
 
             </div>
 
-            <div class="table-responsive">
+            <div class="table-responsive mobile-card-table attendance-card-table">
 
                 <table class="table align-middle data-table">
 
@@ -447,7 +479,9 @@
             const list = visibleStudents();
 
             document.getElementById("attCount")
-                .textContent = list.length + " students";
+                .textContent =
+                    list.length +
+                    (list.length === 1 ? " student" : " students");
 
             const tbody =
                 document.getElementById("attRows");
@@ -460,7 +494,7 @@
 
                         <td
                             colspan="4"
-                            class="empty-state"
+                            class="empty-state mobile-card-empty"
                         >
                             No students linked to this account / class.
                         </td>
@@ -499,11 +533,15 @@
                                     .map(label => `
 
                                         <button
+                                            type="button"
                                             class="att-btn ${label.toLowerCase()} ${
                                                 status === label ? "active" : ""
                                             }"
                                             data-id="${s.id}"
                                             data-status="${label}"
+                                            aria-label="Mark ${esc(s.name)} ${label}"
+                                            title="Mark ${label}"
+                                            aria-pressed="${status === label}"
                                         >
                                             ${label}
                                         </button>
@@ -535,7 +573,7 @@
 
                 <tr>
 
-                    <td>
+                    <td data-label="Student">
 
                         <div class="d-flex align-items-center gap-2">
 
@@ -549,11 +587,11 @@
 
                     </td>
 
-                    <td>${esc(s.cls)}</td>
+                    <td data-label="Class">${esc(s.cls)}</td>
 
-                    <td>${esc(s.roll)}</td>
+                    <td data-label="Roll No">${esc(s.roll)}</td>
 
-                    <td>${statusCell}</td>
+                    <td data-label="Attendance Status">${statusCell}</td>
 
                 </tr>
 
@@ -620,12 +658,15 @@
                                     data-att-phone="${a.id}"
                                     value="${esc(a.phone)}"
                                     placeholder="03XX-XXXXXXX"
+                                    aria-label="Parent WhatsApp number for ${esc(a.student)}"
                                 >
 
                                 <button
                                     type="button"
                                     class="outline-btn small-btn"
                                     data-att-retry="${a.id}"
+                                    aria-label="Retry WhatsApp alert for ${esc(a.student)}"
+                                    title="Send or retry WhatsApp alert"
                                 >
                                     <i class="bi bi-arrow-repeat"></i>
                                     Send / Retry

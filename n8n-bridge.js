@@ -1,85 +1,138 @@
-
 /*
-==================================================
-AICAMPUSFLOW - N8N WHATSAPP BRIDGE
-==================================================
-
-Purpose:
-Connect school portal with n8n webhook.
-
-Supported Events:
-1. absent_student
-2. fee_reminder
-3. homework_assigned
-4. fine_issued
-5. complaint_update
-
-Usage:
-window.N8NBridge.send({
-    event_type: "fee_reminder",
-    student_name: "Ahmed",
-    parent_phone: "923001234567",
-    class_name: "Class 5",
-    subject: "Fee",
-    amount: 1500,
-    details: "Monthly fee reminder"
-});
-
-==================================================
-*/
+ * AI Campus Flow — WhatsApp Notification Bridge
+ * Sends approved portal notification events to the configured automation service.
+ * Technical integration details remain internal to the application.
+ */
 
 (function (window, document) {
-
     "use strict";
 
-    // ---------------------------------------------
-    // CONFIGURATION
-    // ---------------------------------------------
+    const CONFIG_STORAGE_KEY = "edumanage_whatsapp_config";
+    const LOG_STORAGE_KEY = "edumanage_whatsapp_delivery_log";
 
-    const EVENT_TYPES = [
+    const SUCCESS_MESSAGE = "WhatsApp alert sent successfully.";
+    const FAILURE_MESSAGE =
+        "Message could not be processed. Please verify the contact number and retry.";
+
+    const EVENT_TYPES = Object.freeze([
         "absent_student",
         "fee_reminder",
         "homework_assigned",
         "fine_issued",
-        "complaint_update"
-    ];
+        "complaint_update",
+        "test_message"
+    ]);
+
+    const EVENTS = Object.freeze({
+        ABSENT: "absent_student",
+        FEE: "fee_reminder",
+        HOMEWORK: "homework_assigned",
+        FINE: "fine_issued",
+        COMPLAINT: "complaint_update",
+        TEST: "test_message"
+    });
+
+    function readJSON(key, fallback) {
+        try {
+            const raw = window.localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : fallback;
+        } catch (error) {
+            return fallback;
+        }
+    }
 
     function getConfig() {
+        const appConfig = window.AppConfig || {};
+        const saved = readJSON(CONFIG_STORAGE_KEY, {});
+        const config = Object.assign({}, appConfig.n8n || {}, saved || {});
 
-        return (
-            window.AppConfig &&
-            window.AppConfig.n8n
-        ) || {};
+        return {
+            enabled: config.enabled !== false,
+            webhookUrl: String(config.webhookUrl || "").trim(),
+            secret: String(config.secret || ""),
+            timeoutMs: Math.min(
+                Math.max(Number(config.timeoutMs) || 20000, 3000),
+                60000
+            )
+        };
+    }
 
+    function setConfig(nextConfig) {
+        const current = getConfig();
+        const next = Object.assign({}, current, nextConfig || {});
+
+        next.enabled = Boolean(next.enabled);
+        next.webhookUrl = String(next.webhookUrl || "").trim();
+        next.secret = String(next.secret || "");
+        next.timeoutMs = Math.min(
+            Math.max(Number(next.timeoutMs) || 20000, 3000),
+            60000
+        );
+
+        try {
+            window.localStorage.setItem(
+                CONFIG_STORAGE_KEY,
+                JSON.stringify(next)
+            );
+
+            window.AppConfig = window.AppConfig || {};
+            window.AppConfig.n8n = next;
+
+            return true;
+        } catch (error) {
+            return false;
+        }
     }
 
     function isConfigured() {
-
         const config = getConfig();
-
-        return Boolean(
-            config.enabled &&
-            config.webhookUrl
-        );
-
+        return Boolean(config.enabled && config.webhookUrl);
     }
 
-    // ---------------------------------------------
-    // STATUS NOTIFICATION
-    // ---------------------------------------------
+    function getLog() {
+        const rows = readJSON(LOG_STORAGE_KEY, []);
+        return Array.isArray(rows) ? rows : [];
+    }
 
-    function showToast(type, title, message) {
+    function saveLog(rows) {
+        try {
+            window.localStorage.setItem(
+                LOG_STORAGE_KEY,
+                JSON.stringify(rows.slice(0, 100))
+            );
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    function addLog(entry) {
+        const rows = getLog();
+        rows.unshift(entry);
+        saveLog(rows);
+    }
+
+    function clearLog() {
+        try {
+            window.localStorage.removeItem(LOG_STORAGE_KEY);
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    function showToast(success) {
+        const message = success
+            ? SUCCESS_MESSAGE
+            : FAILURE_MESSAGE;
 
         let container = document.getElementById(
-            "n8nBridgeNotifications"
+            "whatsappNotifications"
         );
 
         if (!container) {
-
             container = document.createElement("div");
-
-            container.id = "n8nBridgeNotifications";
-
+            container.id = "whatsappNotifications";
             container.style.position = "fixed";
             container.style.bottom = "20px";
             container.style.right = "20px";
@@ -87,92 +140,61 @@ window.N8NBridge.send({
             container.style.width = "min(360px, calc(100vw - 40px))";
 
             document.body.appendChild(container);
-
         }
 
         const toast = document.createElement("div");
 
-        const classes = {
-            success: "alert-success",
-            error: "alert-danger",
-            warning: "alert-warning"
-        };
-
         toast.className =
             "alert " +
-            (classes[type] || "alert-info") +
+            (success ? "alert-success" : "alert-danger") +
             " shadow-sm mb-2";
 
         toast.setAttribute("role", "status");
-
-        const heading = document.createElement("strong");
-
-        heading.textContent = title;
-
-        const description = document.createElement("div");
-
-        description.textContent = message;
-
-        description.className = "small mt-1";
-
-        toast.appendChild(heading);
-        toast.appendChild(description);
+        toast.textContent = message;
 
         container.appendChild(toast);
 
         window.setTimeout(function () {
-
             toast.remove();
 
             if (!container.children.length) {
                 container.remove();
             }
-
         }, 6000);
-
     }
 
-    // ---------------------------------------------
-    // EVENT STATUS DISPATCH
-    // ---------------------------------------------
-
     function emitStatus(result) {
-
         try {
-
+            // Keep the existing internal event contract for other modules.
             window.dispatchEvent(
                 new CustomEvent("n8n:delivery-status", {
                     detail: result
                 })
             );
-
         } catch (error) {
-
-            console.warn(
-                "Could not dispatch n8n status event:",
-                error
-            );
-
+            // Event listeners are optional; the send result is returned directly.
         }
-
     }
 
-    // ---------------------------------------------
-    // PAYLOAD FORMATTER
-    // ---------------------------------------------
+    function normalizeSendArguments(first, second) {
+        if (typeof first === "string") {
+            return Object.assign(
+                {},
+                second || {},
+                { event_type: first }
+            );
+        }
+
+        return first || {};
+    }
 
     function preparePayload(input) {
-
         const eventType = String(
             input.event_type || ""
         ).trim().toLowerCase();
 
         if (!EVENT_TYPES.includes(eventType)) {
-
-            throw new Error(
-                "Invalid WhatsApp event type: " + eventType
-            );
-
+            throw new Error("Unsupported notification type.");
         }
 
         const phone = String(
@@ -180,27 +202,18 @@ window.N8NBridge.send({
         ).trim();
 
         if (!phone) {
-
-            throw new Error(
-                "Parent phone number missing."
-            );
-
+            throw new Error("Missing recipient contact number.");
         }
 
         let details = input.details;
 
         if (details == null) {
-
             details = "";
-
         } else if (typeof details !== "string") {
-
             details = JSON.stringify(details);
-
         }
 
         return {
-
             event_type: eventType,
 
             student_name: String(
@@ -217,159 +230,107 @@ window.N8NBridge.send({
                 input.subject || ""
             ).trim(),
 
-            amount:
-                input.amount == null
-                    ? ""
-                    : input.amount,
+            amount: input.amount == null
+                ? ""
+                : input.amount,
 
             details: details
-
         };
-
     }
 
-    // ---------------------------------------------
-    // MAIN WHATSAPP SENDER
-    // ---------------------------------------------
-
-    async function send(input) {
-
+    async function send(first, second) {
+        const input = normalizeSendArguments(first, second);
         const config = getConfig();
 
         let payload = null;
+        let result;
 
         try {
-
-            // 1. Check configuration
-
-            if (!config.enabled) {
-
+            if (!config.enabled || !config.webhookUrl) {
                 throw new Error(
-                    "WhatsApp integration is disabled."
+                    "Notification service is not configured."
                 );
-
             }
 
-            if (!config.webhookUrl) {
-
-                throw new Error(
-                    "n8n Webhook URL configure nahi kiya gaya."
-                );
-
-            }
-
-            // 2. Validate webhook URL
-
-            let webhookUrl;
+            let serviceUrl;
 
             try {
-
-                webhookUrl = new URL(config.webhookUrl);
-
+                serviceUrl = new URL(config.webhookUrl);
             } catch (error) {
-
                 throw new Error(
-                    "Invalid n8n Webhook URL."
+                    "Invalid service connection URL."
                 );
-
             }
 
             if (
-                webhookUrl.protocol !== "https:" &&
-                webhookUrl.hostname !== "localhost"
+                serviceUrl.protocol !== "https:" &&
+                serviceUrl.hostname !== "localhost"
             ) {
-
                 throw new Error(
-                    "Production webhook ke liye HTTPS zaroori hai."
+                    "The service connection must use HTTPS."
                 );
-
             }
 
-            // 3. Prepare payload
-
-            payload = preparePayload(input || {});
-
-            // 4. Setup timeout
+            payload = preparePayload(input);
 
             const controller = new AbortController();
-
-            const timeoutMs = Math.min(
-                Math.max(Number(config.timeoutMs) || 20000, 3000),
-                60000
-            );
 
             const timeoutId = window.setTimeout(
                 function () {
                     controller.abort();
                 },
-                timeoutMs
+                config.timeoutMs
             );
 
             let response;
-
             let responseData = null;
 
             try {
+                const headers = {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                };
 
-                // 5. Send real POST request
+                if (config.secret) {
+                    headers.Authorization =
+                        "Bearer " + config.secret;
+                }
 
                 response = await fetch(
-                    webhookUrl.toString(),
+                    serviceUrl.toString(),
                     {
-
                         method: "POST",
-
                         mode: "cors",
-
                         credentials: "omit",
-
                         cache: "no-store",
-
-                        headers: {
-
-                            "Content-Type": "application/json",
-
-                            "Accept": "application/json"
-
-                        },
-
+                        headers: headers,
                         body: JSON.stringify(payload),
-
                         signal: controller.signal
-
                     }
                 );
-
-                // 6. Read n8n response
 
                 const responseText = await response.text();
 
                 try {
-
                     responseData = responseText
                         ? JSON.parse(responseText)
                         : null;
-
                 } catch (error) {
-
                     responseData = {
                         message: responseText
                     };
-
                 }
 
             } finally {
-
                 window.clearTimeout(timeoutId);
-
             }
-
-            // 7. Check HTTP response and workflow result
 
             const responseStatus =
                 responseData &&
                 typeof responseData === "object"
-                    ? String(responseData.status || "").toLowerCase()
+                    ? String(
+                        responseData.status || ""
+                    ).toLowerCase()
                     : "";
 
             const workflowRejected =
@@ -383,116 +344,112 @@ window.N8NBridge.send({
                 );
 
             if (!response.ok || workflowRejected) {
-
-                const errorMessage =
-                    responseData &&
-                    responseData.message
-                        ? responseData.message
-                        : "n8n request failed. HTTP " +
-                          response.status;
-
-                throw new Error(errorMessage);
-
+                throw new Error(
+                    "The notification service returned an unsuccessful response."
+                );
             }
 
-            // 8. Success result
-
-            const result = {
-
+            result = {
                 ok: true,
 
+                // Preserve the existing internal status value.
                 status: "accepted_by_n8n",
 
                 event_type: payload.event_type,
-
                 httpStatus: response.status,
-
-                message: "n8n ne request accept kar li.",
-
+                message: SUCCESS_MESSAGE,
                 response: responseData
-
             };
 
-            showToast(
-                "success",
-                "WhatsApp Request Accepted",
-                payload.student_name +
-                " - " +
-                payload.event_type +
-                " - n8n response received."
-            );
-
-            emitStatus(result);
-
-            console.log(
-                "[N8N Bridge] Success:",
-                result
-            );
-
-            return result;
+            showToast(true);
 
         } catch (error) {
 
-            // -------------------------------------
-            // ERROR HANDLING
-            // -------------------------------------
-
-            const message =
-                error.name === "AbortError"
-                    ? "Request timeout. n8n server ne waqt par response nahi diya."
-                    : error.message ||
-                      "WhatsApp request failed.";
-
-            const result = {
-
+            result = {
                 ok: false,
-
                 status: "failed",
 
-                event_type:
-                    payload
-                        ? payload.event_type
-                        : (input && input.event_type) || "",
+                event_type: payload
+                    ? payload.event_type
+                    : String(input.event_type || ""),
 
-                message: message
+                message: FAILURE_MESSAGE,
 
+                diagnostic: error && error.message
+                    ? String(error.message)
+                    : "Unknown delivery error."
             };
 
-            showToast(
-                "error",
-                "WhatsApp Request Failed",
-                message
-            );
+            showToast(false);
 
-            emitStatus(result);
-
+            // Technical diagnostics remain in the browser console only.
             console.error(
-                "[N8N Bridge] Error:",
-                result
+                "[WhatsApp delivery]",
+                result.diagnostic
             );
-
-            return result;
-
         }
 
+        addLog({
+            id: "wa-" +
+                Date.now() +
+                "-" +
+                Math.random().toString(36).slice(2, 8),
+
+            time: new Date().toISOString(),
+
+            status: result.ok
+                ? "sent"
+                : "failed",
+
+            message: result.message,
+
+            payload: payload || {
+                event_type: String(input.event_type || ""),
+                student_name: String(input.student_name || ""),
+                parent_phone: String(input.parent_phone || "")
+            },
+
+            diagnostic: result.diagnostic || ""
+        });
+
+        emitStatus(result);
+
+        return result;
     }
 
-    // ---------------------------------------------
-    // PUBLIC API
-    // ---------------------------------------------
+    async function retry(logId) {
+        const row = getLog().find(
+            item => String(item.id) === String(logId)
+        );
+
+        if (!row || !row.payload) {
+            return {
+                ok: false,
+                status: "failed",
+                message: FAILURE_MESSAGE
+            };
+        }
+
+        return send(row.payload);
+    }
 
     window.N8NBridge = {
-
         send: send,
-
         isConfigured: isConfigured,
-
-        allowedEventTypes: EVENT_TYPES.slice()
-
+        allowedEventTypes: EVENT_TYPES.slice(),
+        EVENTS: EVENTS,
+        getConfig: getConfig,
+        setConfig: setConfig,
+        getLog: getLog,
+        retry: retry,
+        clearLog: clearLog,
+        SUCCESS_MESSAGE: SUCCESS_MESSAGE,
+        FAILURE_MESSAGE: FAILURE_MESSAGE
     };
 
-    console.log(
-        "[N8N Bridge] Initialized successfully."
-    );
+    // Backward-compatible alias for earlier settings builds.
+    window.N8nBridge = window.N8NBridge;
+
+    console.info("[WhatsApp delivery] Bridge initialized.");
 
 })(window, document);

@@ -1,4 +1,4 @@
-// Settings module — Teacher Class + Subject Assignment + WhatsApp Alerts (n8n)
+// Settings module — School Configuration, Teacher Assignments and WhatsApp Alerts
 // Compatible with RoleScope and Complaint Conversation modules.
 
 (function () {
@@ -24,17 +24,38 @@
         "1st Year", "2nd Year"
     ];
 
-    const SUBJECTS = [
-        "Urdu",
+    const SUBJECTS = (window.SchoolSubjects || [
         "English",
+        "Urdu",
         "Mathematics",
-        "Science",
+        "Physics",
+        "Chemistry",
+        "Biology",
+        "Computer Science",
         "Islamiat",
-        "Social Studies",
-        "Computer",
+        "Pakistan Studies",
         "General Science",
-        "Other"
-    ];
+        "Tarjuma-tul-Quran",
+        "Economics",
+        "Accounting",
+        "Statistics",
+        "Civics",
+        "Education",
+        "History",
+        "Geography"
+    ]).slice();
+
+    function normalizeSubject(value) {
+        const subject = String(value || "").trim();
+
+        const aliases = {
+            "science": "General Science",
+            "computer": "Computer Science",
+            "social studies": "Pakistan Studies"
+        };
+
+        return aliases[subject.toLowerCase()] || subject;
+    }
 
     function esc(value) {
         const node = document.createElement("div");
@@ -77,7 +98,7 @@
         );
     }
 
-    // ---------- Shared School Config ----------
+    // ---------- Shared School Configuration ----------
 
     if (!window.AppConfig.package) {
         try {
@@ -91,17 +112,18 @@
     }
 
     if (!window.AppConfig.schoolName) {
-        window.AppConfig.schoolName = "EduManage";
+        window.AppConfig.schoolName = "AI Campus Flow";
     }
 
     if (!window.AppConfig.currentUser) {
         window.AppConfig.currentUser = "Administrator";
     }
+
     window.AppConfig.n8n = Object.assign({
-    enabled: true,
-    webhookUrl: "https://n8n.optisignals.com/webhook/school-events",
-    timeoutMs: 20000
-}, window.AppConfig.n8n || {});
+        enabled: true,
+        webhookUrl: "https://n8n.optisignals.com/webhook/school-events",
+        timeoutMs: 20000
+    }, window.AppConfig.n8n || {});
 
     // ---------- Audit Log ----------
 
@@ -130,28 +152,28 @@
         {
             id: 1,
             day: 30,
-            label: "Pehla reminder",
+            label: "Pre-due reminder",
             onlyUnpaid: true,
             enabled: true,
-            msg: "Assalam o Alaikum. {student} ki fee Rs. {amount} agle mahine ki 1 tareekh tak jama karwa dein. Shukriya."
+            msg: "Dear Parent, the fee of Rs. {amount} for {student} is due on the 1st of next month. Please arrange payment by the due date. Thank you."
         },
 
         {
             id: 2,
             day: 1,
-            label: "Fee ki tareekh",
+            label: "Due-date reminder",
             onlyUnpaid: true,
             enabled: true,
-            msg: "Assalam o Alaikum. Aaj {student} ki fee Rs. {amount} ki aakhri tareekh hai. Meherbani karke jama karwa dein."
+            msg: "Dear Parent, today is the due date for {student}’s fee of Rs. {amount}. Please arrange payment today. Thank you."
         },
 
         {
             id: 3,
             day: 5,
-            label: "Dobara reminder",
+            label: "Overdue follow-up",
             onlyUnpaid: true,
             enabled: true,
-            msg: "Assalam o Alaikum. {student} ki fee Rs. {amount} abhi tak jama nahi hui. Barah-e-meharbani jald jama karwa dein."
+            msg: "Dear Parent, the fee of Rs. {amount} for {student} is still outstanding. Please arrange payment as soon as possible. Thank you."
         }
 
     ];
@@ -194,7 +216,7 @@
 
             className: String(item.className || item.cls || "").trim(),
 
-            subject: String(item.subject || "Other").trim(),
+            subject: normalizeSubject(item.subject || "General Science"),
 
             classTeacher:
                 item.classTeacher === true ||
@@ -222,7 +244,7 @@
         return true;
     }
 
-    // Teacher ke assignedClasses ko assignment records se sync karo.
+    // Synchronize each teacher's assigned classes from the assignment records.
 
     function syncTeacherClassAccess() {
 
@@ -255,7 +277,7 @@
         }
     }
 
-    // Old Assigned Classes ko new assignment records mein migrate karo.
+    // Migrate legacy class assignments into the current assignment store.
 
     function migrateLegacyTeacherClasses() {
 
@@ -288,7 +310,7 @@
 
                     className: String(className),
 
-                    subject: "Other",
+                    subject: "General Science",
 
                     classTeacher: false
 
@@ -337,7 +359,6 @@
         );
     }
 
-
     function isClassTeacherRow(row) {
         return !!row && row.classTeacher === true;
     }
@@ -368,14 +389,14 @@
         }
 
         if (classTeacherConflict(row, row.id)) {
-            return "Is class ke liye pehle se doosra Class Teacher assign hai.";
+            return "Another Class Teacher is already assigned to this class.";
         }
 
         return "";
     }
 
     // Public shared assignment API.
-    // complaints.js isi store ko read karta hai.
+    // The Complaints module reads this shared assignment store.
 
     window.TeacherAssignmentStore = {
 
@@ -414,7 +435,7 @@
             if (teacherAssignments.some(existing => sameAssignment(existing, row))) {
                 return {
                     ok: false,
-                    message: "Yeh teacher, class aur subject assignment pehle se maujood hai."
+                    message: "This teacher, class and subject assignment already exists."
                 };
             }
 
@@ -424,7 +445,7 @@
                 teacherAssignments.pop();
                 return {
                     ok: false,
-                    message: "Assignment browser storage mein save nahi ho saki. Storage space check karein."
+                    message: "The assignment could not be saved. Check available browser storage."
                 };
             }
 
@@ -443,7 +464,7 @@
             if (index < 0) {
                 return {
                     ok: false,
-                    message: "Assignment record nahi mila."
+                    message: "The assignment record could not be found."
                 };
             }
 
@@ -462,7 +483,7 @@
             )) {
                 return {
                     ok: false,
-                    message: "Yeh teacher, class aur subject assignment pehle se maujood hai."
+                    message: "This teacher, class and subject assignment already exists."
                 };
             }
 
@@ -473,7 +494,7 @@
                 teacherAssignments[index] = previous;
                 return {
                     ok: false,
-                    message: "Updated assignment browser storage mein save nahi ho saki."
+                    message: "The updated assignment could not be saved. Check available browser storage."
                 };
             }
 
@@ -568,7 +589,7 @@
     let editingUserId = null;
     let editingAssignmentId = null;
 
-    // Yeh tabs sirf Administrator / Principal ko nazar aate hain.
+    // These tabs are visible only to Administrators and Principals.
     const ADMIN_ONLY_TABS = ["assignments", "whatsapp"];
 
     function canSeeTab(tabKey) {
@@ -810,9 +831,9 @@
                                     </select>
 
                                     <small class="form-text">
-                                        Detailed subject aur Class Teacher assignments
-                                        Teacher Assignments tab mein manage honge.
-                                        Yahan selected class ka initial subject Other hoga.
+                                        Detailed subject and Class Teacher assignments
+                                        are managed in the Teacher Assignments tab.
+                                        The initial subject for this class will be General Science.
                                     </small>
 
                                 </div>
@@ -960,7 +981,7 @@
                 !child
             ) {
 
-                alert("Parent account ke liye linked child select karein.");
+                alert("Select the student linked to this parent account.");
 
                 return;
             }
@@ -981,7 +1002,7 @@
             ) {
 
                 alert(
-                    "Teacher ke liye kam az kam aik class select karein ya Teacher Assignments tab mein assignment banayein."
+                    "Select at least one class for this teacher or create an assignment in the Teacher Assignments tab."
                 );
 
                 return;
@@ -992,7 +1013,7 @@
 
             if (!editing && password.length < 6) {
 
-                alert("Password kam az kam 6 characters ka hona chahiye.");
+                alert("The password must contain at least 6 characters.");
 
                 return;
             }
@@ -1057,7 +1078,7 @@
 
                 window.logAudit(
                     "Users",
-                    saved.name + " user record update kiya"
+                    "Updated user record for " + saved.name
                 );
 
             } else {
@@ -1071,12 +1092,11 @@
 
                 window.logAudit(
                     "Users",
-                    saved.name + " ko " +
-                    saved.role + " role ke saath add kiya"
+                    "Added " + saved.name + " with the " + saved.role + " role"
                 );
             }
 
-            // Teacher ki initial class entries create karo.
+            // Create initial class entries for the teacher when required.
 
             if (saved.role === "Teacher") {
 
@@ -1103,7 +1123,7 @@
 
                             className: className,
 
-                            subject: "Other",
+                            subject: "General Science",
 
                             classTeacher: false
 
@@ -1162,7 +1182,7 @@
 
             document.getElementById("uPassHint").textContent =
                 user
-                    ? "Password change karna ho to naya password likhein; blank chhorne par current password rahega."
+                    ? "Enter a new password to change it. Leave this field blank to keep the current password."
                     : "At least 6 characters.";
 
             document.getElementById("uChildId").innerHTML =
@@ -1348,8 +1368,8 @@
                             </div>
 
                             <small class="form-text">
-                                Har class ke liye sirf aik assignment ko
-                                Class Teacher mark kiya ja sakta hai.
+                                Only one assignment per class can be
+                                marked as Class Teacher.
                             </small>
 
                             <div
@@ -1453,7 +1473,7 @@
                 if (conflict) {
 
                     errorBox.textContent =
-                        "Is class ke liye pehle se Class Teacher assign hai. Pehle existing assignment update karein.";
+                        "A Class Teacher is already assigned to this class. Update the existing assignment first.";
 
                     errorBox.hidden = false;
 
@@ -1483,7 +1503,7 @@
                 "Teacher Assignments",
 
                 record.teacherName +
-                " ko Class " +
+                " — Class " +
                 record.className +
                 " — " +
                 record.subject +
@@ -1525,7 +1545,7 @@
         if (!teachers.length) {
 
             alert(
-                "Pehle Users & Roles mein Teacher account add karein."
+                "Add a Teacher account in Users & Roles first."
             );
 
             return;
@@ -1896,8 +1916,9 @@
                                             type="button"
                                             data-user-edit="${Number(user.id)}"
                                             title="Edit"
+                                            aria-label="Edit user ${esc(user.name)}"
                                         >
-                                            <i class="bi bi-pencil-square"></i>
+                                            <i class="bi bi-pencil-square" aria-hidden="true"></i>
                                         </button>
 
                                         <button
@@ -1905,8 +1926,9 @@
                                             type="button"
                                             data-user-delete="${Number(user.id)}"
                                             title="Delete"
+                                            aria-label="Delete user ${esc(user.name)}"
                                         >
-                                            <i class="bi bi-trash"></i>
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
                                         </button>
 
                                     `
@@ -2163,7 +2185,7 @@
                                                 </td>
 
                                                 <td>
-                                                    Class ${esc(row.className)}
+                                                    ${esc(classOptionLabel(row.className))}
                                                 </td>
 
                                                 <td>${esc(row.subject)}</td>
@@ -2191,8 +2213,9 @@
                                                                     class="icon-btn"
                                                                     data-assignment-edit="${row.id}"
                                                                     title="Edit"
+                                                                    aria-label="Edit assignment for ${esc(row.teacherName)}"
                                                                 >
-                                                                    <i class="bi bi-pencil-square"></i>
+                                                                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
                                                                 </button>
 
                                                                 <button
@@ -2200,8 +2223,9 @@
                                                                     class="icon-btn"
                                                                     data-assignment-delete="${row.id}"
                                                                     title="Delete"
+                                                                    aria-label="Delete assignment for ${esc(row.teacherName)}"
                                                                 >
-                                                                    <i class="bi bi-trash"></i>
+                                                                    <i class="bi bi-trash" aria-hidden="true"></i>
                                                                 </button>
 
                                                             `
@@ -2307,29 +2331,21 @@
 
         }
 
-        // ---------- TAB 5: WHATSAPP ALERTS (n8n) ----------
+        // ---------- TAB 5: WHATSAPP ALERTS ----------
 
         function viewWhatsapp() {
 
-            const bridge = window.N8nBridge;
+            const bridge = window.N8NBridge;
 
             if (!bridge) {
                 body.innerHTML = `
                     <div class="content-card">
                         <h5>WhatsApp Alerts</h5>
-                        <p class="text-danger">
-                            n8n-bridge.js load nahi hui. index.html mein
-                            script tag check karein.
-                        </p>
+                        <p class="text-danger">The WhatsApp service is currently unavailable. Refresh the page or contact the administrator.</p>
                     </div>
                 `;
                 return;
             }
-
-            const attr = value => String(value == null ? "" : value)
-                .replace(/&/g, "&amp;")
-                .replace(/"/g, "&quot;")
-                .replace(/</g, "&lt;");
 
             const cfg = bridge.getConfig();
             const log = bridge.getLog().slice(0, 20);
@@ -2342,14 +2358,21 @@
                 skipped: "#6b7280"
             };
 
+            const eventLabels = {
+                absent_student: "Attendance alert",
+                fee_reminder: "Fee reminder",
+                homework_assigned: "Homework notification",
+                fine_issued: "Fine notification",
+                complaint_update: "Complaint update",
+                test_message: "Test message"
+            };
+
             body.innerHTML = `
-
                 <div class="content-card">
-
                     <div class="card-heading">
                         <div>
-                            <h5>n8n WhatsApp Connection</h5>
-                            <p>Absent, Fee, Homework, Fine aur Complaint alerts yahan se WhatsApp par jayenge.</p>
+                            <h5>WhatsApp Integration</h5>
+                            <p>Manage automated attendance, fee, homework, fine and complaint notifications.</p>
                         </div>
                     </div>
 
@@ -2357,87 +2380,142 @@
 
                         <div class="col-12">
                             <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox"
-                                    id="waEnabled" ${cfg.enabled ? "checked" : ""}
-                                    ${canEdit ? "" : "disabled"}>
+                                <input
+                                    class="form-check-input"
+                                    type="checkbox"
+                                    id="waEnabled"
+                                    ${cfg.enabled ? "checked" : ""}
+                                    ${canEdit ? "" : "disabled"}
+                                >
                                 <label class="form-check-label" for="waEnabled">
-                                    WhatsApp alerts enable karein
+                                    Enable WhatsApp alerts
                                 </label>
                             </div>
                         </div>
 
                         <div class="col-12">
-                            <label class="form-label" for="waUrl">n8n Webhook URL (Production)</label>
-                            <input class="form-control" id="waUrl"
-                                placeholder="https://n8n.aapkadomain.com/webhook/xxxxxxxx"
-                                value="${attr(cfg.webhookUrl)}"
-                                ${canEdit ? "" : "disabled"}>
+                            <label class="form-label" for="waUrl">
+                                Service connection URL
+                            </label>
+                            <input
+                                class="form-control"
+                                id="waUrl"
+                                type="url"
+                                placeholder="Leave blank to keep the current connection, or enter a new HTTPS URL"
+                                value=""
+                                ${canEdit ? "" : "disabled"}
+                            >
+                            <small class="form-text">
+                                The saved connection address is hidden from this screen.
+                            </small>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label" for="waSecret">Secret Token (optional)</label>
-                            <input type="password" class="form-control" id="waSecret"
-                                value="${attr(cfg.secret)}"
+                            <label class="form-label" for="waSecret">
+                                Connection token (optional)
+                            </label>
+                            <input
+                                type="password"
+                                class="form-control"
+                                id="waSecret"
+                                value=""
                                 autocomplete="new-password"
-                                ${canEdit ? "" : "disabled"}>
+                                placeholder="Leave blank to keep the current token"
+                                ${canEdit ? "" : "disabled"}
+                            >
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label" for="waTimeout">Timeout (seconds)</label>
-                            <input type="number" min="5" max="60" class="form-control"
+                            <label class="form-label" for="waTimeout">
+                                Response timeout (seconds)
+                            </label>
+                            <input
+                                type="number"
+                                min="5"
+                                max="60"
+                                class="form-control"
                                 id="waTimeout"
                                 value="${Math.round((Number(cfg.timeoutMs) || 15000) / 1000)}"
-                                ${canEdit ? "" : "disabled"}>
+                                ${canEdit ? "" : "disabled"}
+                            >
                         </div>
 
                     </div>
 
-                    ${canEdit ? `
-                        <button class="primary-btn mt-3" id="waSave">
-                            <i class="bi bi-check-lg"></i> Save Connection
-                        </button>
-                    ` : `<p class="sub-text mt-3">Sirf Administrator yeh settings badal sakta hai.</p>`}
-
+                    ${
+                        canEdit
+                            ? `
+                                <button class="primary-btn mt-3" id="waSave">
+                                    <i class="bi bi-check-lg"></i>
+                                    Save Settings
+                                </button>
+                            `
+                            : `
+                                <p class="sub-text mt-3">
+                                    Only an Administrator can change these settings.
+                                </p>
+                            `
+                    }
                 </div>
 
-                ${canEdit ? `
-                <div class="content-card mt-3">
+                ${
+                    canEdit
+                        ? `
+                            <div class="content-card mt-3">
+                                <div class="card-heading">
+                                    <div>
+                                        <h5>Send a Test Message</h5>
+                                        <p>Send a test notification to verify the connection.</p>
+                                    </div>
+                                </div>
 
-                    <div class="card-heading">
-                        <div>
-                            <h5>Test Message</h5>
-                            <p>Apne number par test bhej kar connection check karein.</p>
-                        </div>
-                    </div>
+                                <div class="row g-3 align-items-end">
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="waTestPhone">
+                                            Test phone number
+                                        </label>
+                                        <input
+                                            class="form-control"
+                                            id="waTestPhone"
+                                            placeholder="03XX-XXXXXXX"
+                                            inputmode="tel"
+                                        >
+                                    </div>
 
-                    <div class="row g-3 align-items-end">
-                        <div class="col-md-6">
-                            <label class="form-label" for="waTestPhone">Test Phone</label>
-                            <input class="form-control" id="waTestPhone"
-                                placeholder="03XX-XXXXXXX">
-                        </div>
-                        <div class="col-md-6">
-                            <button class="primary-btn" id="waTest">
-                                <i class="bi bi-send"></i> Send Test
-                            </button>
-                        </div>
-                    </div>
-
-                </div>
-                ` : ""}
+                                    <div class="col-md-6">
+                                        <button class="primary-btn" id="waTest">
+                                            <i class="bi bi-send"></i>
+                                            Send Test Message
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        `
+                        : ""
+                }
 
                 <div class="content-card table-card mt-3">
-
                     <div class="card-heading">
                         <div>
-                            <h5>Delivery Log</h5>
-                            <p>Aakhri ${log.length} alerts</p>
+                            <h5>Notification Activity</h5>
+                            <p>Most recent ${log.length} notification requests.</p>
                         </div>
-                        ${canEdit && log.length ? `
-                            <button class="icon-btn" id="waClearLog" title="Clear log">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        ` : ""}
+
+                        ${
+                            canEdit && log.length
+                                ? `
+                                    <button
+                                        type="button"
+                                        class="icon-btn"
+                                        id="waClearLog"
+                                        title="Clear notification history"
+                                        aria-label="Clear notification history"
+                                    >
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                `
+                                : ""
+                        }
                     </div>
 
                     <div class="table-responsive">
@@ -2445,48 +2523,89 @@
                             <thead>
                                 <tr>
                                     <th>Time</th>
-                                    <th>Event</th>
+                                    <th>Notification</th>
                                     <th>Student</th>
                                     <th>Phone</th>
                                     <th>Status</th>
                                     <th class="text-end">Action</th>
                                 </tr>
                             </thead>
+
                             <tbody>
-                                ${log.length ? log.map(row => `
-                                    <tr>
-                                        <td>${esc(formatTime(row.time))}</td>
-                                        <td>${esc(row.payload.event_type)}</td>
-                                        <td>${esc(row.payload.student_name || "—")}</td>
-                                        <td>${esc(row.payload.parent_phone || "—")}</td>
-                                        <td>
-                                            <strong style="color:${statusColor[row.status] || "#6b7280"}">
-                                                ${esc(row.status)}
-                                            </strong>
-                                            <div class="sub-text">${esc(row.message)}</div>
-                                        </td>
-                                        <td class="text-end">
-                                            ${row.status === "failed" && canEdit ? `
-                                                <button class="icon-btn" data-wa-retry="${row.id}" title="Retry">
-                                                    <i class="bi bi-arrow-repeat"></i>
-                                                </button>
-                                            ` : ""}
-                                        </td>
-                                    </tr>
-                                `).join("") : `
-                                    <tr>
-                                        <td colspan="6" class="empty-state">
-                                            Abhi tak koi alert nahi bheja gaya.
-                                        </td>
-                                    </tr>
-                                `}
+                                ${
+                                    log.length
+                                        ? log.map(row => `
+                                            <tr>
+                                                <td>${esc(formatTime(row.time))}</td>
+
+                                                <td>
+                                                    ${esc(eventLabels[row.payload && row.payload.event_type] || "WhatsApp notification")}
+                                                </td>
+
+                                                <td>
+                                                    ${esc(row.payload && row.payload.student_name || "—")}
+                                                </td>
+
+                                                <td>
+                                                    ${esc(row.payload && row.payload.parent_phone || "—")}
+                                                </td>
+
+                                                <td>
+                                                    <strong style="color:${statusColor[row.status] || "#6b7280"}">
+                                                        ${
+                                                            row.status === "sent"
+                                                                ? "Sent"
+                                                                : row.status === "failed"
+                                                                    ? "Failed"
+                                                                    : esc(row.status)
+                                                        }
+                                                    </strong>
+
+                                                    <div class="sub-text">
+                                                        ${
+                                                            row.status === "sent"
+                                                                ? "WhatsApp alert sent successfully."
+                                                                : row.status === "failed"
+                                                                    ? "Message could not be processed. Please verify the contact number and retry."
+                                                                    : "Notification is being processed."
+                                                        }
+                                                    </div>
+                                                </td>
+
+                                                <td class="text-end">
+                                                    ${
+                                                        row.status === "failed" && canEdit
+                                                            ? `
+                                                                <button
+                                                                    type="button"
+                                                                    class="icon-btn"
+                                                                    data-wa-retry="${esc(row.id)}"
+                                                                    title="Retry notification"
+                                                                    aria-label="Retry notification"
+                                                                >
+                                                                    <i class="bi bi-arrow-repeat"></i>
+                                                                </button>
+                                                            `
+                                                            : ""
+                                                    }
+                                                </td>
+                                            </tr>
+                                        `).join("")
+                                        : `
+                                            <tr>
+                                                <td colspan="6" class="empty-state">
+                                                    No notification activity has been recorded.
+                                                </td>
+                                            </tr>
+                                        `
+                                }
                             </tbody>
                         </table>
                     </div>
-
                 </div>
-
             `;
+
+            // ---------- Save Notification Settings ----------
 
             const saveBtn = document.getElementById("waSave");
 
@@ -2495,32 +2614,63 @@
 
                     if (!isAdministrator()) return;
 
-                    const url = document.getElementById("waUrl").value.trim();
+                    const enteredUrl =
+                        document.getElementById("waUrl").value.trim();
 
-                    if (url && !/^https:\/\//i.test(url)) {
+                    if (
+                        enteredUrl &&
+                        !/^https:\/\//i.test(enteredUrl)
+                    ) {
                         noticeBox.innerHTML = noticeHTML(
-                            "URL theek nahi",
-                            "Webhook URL https:// se shuru hona chahiye."
+                            "Invalid connection URL",
+                            "The service connection URL must begin with https://."
                         );
                         return;
                     }
 
                     const ok = bridge.setConfig({
-                        enabled: document.getElementById("waEnabled").checked,
-                        webhookUrl: url,
-                        secret: document.getElementById("waSecret").value,
-                        timeoutMs: Math.min(60, Math.max(5,
-                            Number(document.getElementById("waTimeout").value) || 15
-                        )) * 1000
+                        enabled:
+                            document.getElementById("waEnabled").checked,
+
+                        webhookUrl:
+                            enteredUrl || cfg.webhookUrl,
+
+                        secret:
+                            document.getElementById("waSecret").value ||
+                            cfg.secret ||
+                            "",
+
+                        timeoutMs:
+                            Math.min(
+                                60,
+                                Math.max(
+                                    5,
+                                    Number(
+                                        document.getElementById("waTimeout").value
+                                    ) || 15
+                                )
+                            ) * 1000
                     });
 
-                    window.logAudit("Settings", "n8n WhatsApp connection updated");
+                    window.logAudit(
+                        "Settings",
+                        "WhatsApp integration settings updated"
+                    );
 
                     noticeBox.innerHTML = ok
-                        ? noticeHTML("Saved", "WhatsApp connection save ho gaya.")
-                        : noticeHTML("Save nahi hua", "Browser storage full hai.");
+                        ? noticeHTML(
+                            "Settings saved",
+                            "WhatsApp integration settings have been saved."
+                        )
+                        : noticeHTML(
+                            "Unable to save settings",
+                            "Browser storage is unavailable or full."
+                        );
+
                 });
             }
+
+            // ---------- Test Notification ----------
 
             const testBtn = document.getElementById("waTest");
 
@@ -2531,29 +2681,45 @@
 
                     await bridge.send(bridge.EVENTS.TEST, {
                         student_name: "Test Student",
-                        parent_phone: document.getElementById("waTestPhone").value,
+                        parent_phone:
+                            document.getElementById("waTestPhone").value,
                         class_name: "5-A",
-                        details: "Yeh EduManage ka test message hai."
+                        details:
+                            "This is a test notification from AI Campus Flow."
                     });
 
                     viewWhatsapp();
                 });
             }
 
-            body.querySelectorAll("[data-wa-retry]").forEach(button => {
-                button.addEventListener("click", async function () {
-                    button.disabled = true;
-                    await bridge.retry(button.dataset.waRetry);
-                    viewWhatsapp();
-                });
-            });
+            // ---------- Retry Failed Notification ----------
 
-            const clearBtn = document.getElementById("waClearLog");
+            body.querySelectorAll("[data-wa-retry]")
+                .forEach(button => {
+
+                    button.addEventListener("click", async function () {
+
+                        button.disabled = true;
+
+                        await bridge.retry(button.dataset.waRetry);
+
+                        viewWhatsapp();
+                    });
+
+                });
+
+            // ---------- Clear Notification History ----------
+
+            const clearBtn =
+                document.getElementById("waClearLog");
 
             if (clearBtn) {
                 clearBtn.addEventListener("click", function () {
-                    if (!confirm("Delivery log clear karein?")) return;
+
+                    if (!confirm("Clear notification history?")) return;
+
                     bridge.clearLog();
+
                     viewWhatsapp();
                 });
             }
@@ -2725,9 +2891,14 @@
 
                 <div class="page-toolbar">
 
+                    <label class="visually-hidden" for="auditFilter">
+                        Filter audit records by module
+                    </label>
+
                     <select
                         class="form-select filter-select"
                         id="auditFilter"
+                        aria-label="Filter audit records by module"
                     >
 
                         <option value="">
@@ -2916,9 +3087,12 @@
     function wireSettingsLink() {
         document.querySelectorAll('[data-page="settings"]').forEach(function (el) {
             if (el.dataset.settingsWired) return;
+
             el.dataset.settingsWired = "1";
+
             el.addEventListener("click", function (e) {
                 e.preventDefault();
+
                 if (typeof window.loadPage === "function") {
                     window.loadPage("settings");
                 }
@@ -2926,7 +3100,7 @@
         });
     }
 
-    // Re-run after DOM ready and expose a helper for any dynamically rebuilt sidebar.
+    // Re-run after DOM ready and expose a helper for dynamically rebuilt sidebars.
     window.__wireSettingsLink = wireSettingsLink;
 
     if (document.readyState === "loading") {
