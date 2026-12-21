@@ -658,3 +658,196 @@ body.auth-locked .app-container {
 .sp-report-actions{display:flex;justify-content:flex-start;margin:0 0 14px;}
 .sp-report-actions .primary-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;}
 @media(max-width:480px){.sp-report-actions .primary-btn{width:100%;white-space:normal;}}
+/* ===== CSS Restore & UI Polish (Topbar, Role Banner, Homework & Mobile) ===== */
+
+/* 1. Topbar Notification Bell, User Chip & Logout Button */
+.topbar-right,
+.header-actions,
+.user-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.notif-btn,
+#notifBellBtn,
+.topbar button:not(.primary-btn):not(.outline-btn) {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.notif-btn:hover,
+#notifBellBtn:hover,
+.topbar button:not(.primary-btn):not(.outline-btn):hover {
+    background: #eef2ff;
+    border-color: #c7d2fe;
+    color: #2563eb;
+}
+
+.auth-user-box,
+.topbar-user,
+.user-profile-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.auth-avatar,
+.user-avatar-circle {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #2563eb;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.auth-logout-btn,
+#logoutBtn {
+    background: #fef2f2 !important;
+    border: 1px solid #fecaca !important;
+    color: #dc2626 !important;
+    border-radius: 8px;
+    padding: 5px 11px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+}
+
+.auth-logout-btn:hover,
+#logoutBtn:hover {
+    background: #fee2e2 !important;
+}
+
+/* 2. Role Info Banner & Close Button */
+.role-info-strip,
+.role-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e3a8a;
+    padding: 10px 14px;
+    border-radius: 10px;
+    margin-bottom: 16px;
+    font-size: 0.86rem;
+}
+
+.role-info-strip button,
+.role-banner button {
+    background: transparent !important;
+    border: none !important;
+    color: #1e40af;
+    font-size: 1.1rem;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.role-info-strip button:hover,
+.role-banner button:hover {
+    background: #dbeafe !important;
+}
+
+/* 3. Homework & Results Sub-Tabs + Filter Dropdown Width */
+.hw-tabs,
+.sub-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 10px;
+}
+
+.hw-tab,
+.sub-tab-btn,
+.hw-tabs button,
+.sub-tabs button {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.hw-tab.active,
+.sub-tab-btn.active,
+.hw-tabs button.active,
+.sub-tabs button.active {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+}
+
+.page-toolbar .form-select,
+.page-toolbar select {
+    min-width: 195px;
+    padding-right: 32px;
+}
+
+/* 4. Homework Cards & Icon Delete Buttons */
+.hw-item,
+.hw-card,
+.homework-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    transition: border-color 0.2s ease;
+}
+
+.hw-item:hover,
+.hw-card:hover,
+.homework-item:hover {
+    border-color: #cbd5e1;
+}
+
+.hw-del-btn,
+.icon-del-btn,
+button[data-del],
+button[data-delete] {
+    background: #fff1f2;
+    border: 1px solid #fecdd3;
+    color: #e11d48;
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.hw-del-btn:hover,
+.icon-del-btn:hover,
+button[data-del]:hover,
+button[data-delete]:hover {
+    background: #ffe4e6;
+}
