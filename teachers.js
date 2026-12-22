@@ -77,6 +77,16 @@
 
     let teachers = loadTeachers();
     let renderRef = null;
+
+    // Saves directory changes made by accounts.js (teacher ↔ login link).
+    window.saveTeacherDirectory = function () {
+        saveTeachers(teachers);
+    };
+
+    function canManageLogins() {
+        return !!(window.AccountManager &&
+            window.AccountManager.canManageTeacherLogins());
+    }
     let lastNotice = "";
 
     // ---------- Day-by-day teacher attendance ----------
@@ -193,6 +203,14 @@
 
             teachers.unshift(newTeacher);
             tStore.mark(newTeacher.id, "Present", newTeacher.checkIn);
+
+            // Every new teacher gets a username and password right away.
+            let login = null;
+            if (canManageLogins()) {
+                const res = window.AccountManager.createTeacherLogin(newTeacher);
+                if (res.ok) login = res;
+            }
+
             saveTeachers(teachers);
 
             if (window.logAudit) {
@@ -218,10 +236,18 @@
             form.reset();
             form.classList.remove("was-validated");
 
+            const teacherModalEl = document.getElementById("teacherModal");
+
+            if (login) {
+                teacherModalEl.addEventListener("hidden.bs.modal", function () {
+                    window.AccountManager.showCredentials(
+                        "teacher", newTeacher, login.user, login.password
+                    );
+                }, { once: true });
+            }
+
             bootstrap.Modal
-                .getOrCreateInstance(
-                    document.getElementById("teacherModal")
-                )
+                .getOrCreateInstance(teacherModalEl)
                 .hide();
 
             if (renderRef) renderRef();
@@ -378,13 +404,15 @@
 
             const headRow = document.createElement("tr");
 
+            const showLogins = canManageLogins();
+
             [
                 "Teacher & Contact",
                 "Subject & Classes",
                 "Check-In",
                 "Today's Status",
                 "Mark Attendance"
-            ].forEach(function (title, idx) {
+            ].concat(showLogins ? ["Login"] : []).forEach(function (title, idx) {
 
                 const th = document.createElement("th");
 
@@ -410,7 +438,7 @@
                 const emptyTd =
                     document.createElement("td");
 
-                emptyTd.colSpan = 5;
+                emptyTd.colSpan = showLogins ? 6 : 5;
                 emptyTd.className = "empty-state mobile-card-empty";
                 emptyTd.textContent = "No teachers found.";
 
@@ -540,6 +568,30 @@
                     tr.appendChild(td4);
                     tr.appendChild(td5);
 
+                    if (showLogins) {
+
+                        const login =
+                            window.AccountManager.findTeacherLogin(t);
+
+                        const td6 =
+                            document.createElement("td");
+
+                        td6.className = "text-end login-cell";
+
+                        td6.setAttribute("data-label", "Login");
+
+                        td6.innerHTML =
+                            "<button type='button' class='login-btn" +
+                            (login ? "" : " none") +
+                            "' data-login='" + esc(t.id) + "'" +
+                            " aria-label='Login access for " + esc(t.name) + "'>" +
+                            "<i class='bi " + (login ? "bi-key-fill" : "bi-person-plus") + "' aria-hidden='true'></i>" +
+                            "<span>" + (login ? esc(login.username) : "Create login") + "</span>" +
+                            "</button>";
+
+                        tr.appendChild(td6);
+                    }
+
                     tbody.appendChild(tr);
                 });
             }
@@ -572,6 +624,25 @@
             });
 
         tableWrap.addEventListener("click", function (e) {
+
+            const loginBtn = e.target.closest("[data-login]");
+
+            if (loginBtn && canManageLogins()) {
+
+                const teacher = teachers.find(function (t) {
+                    return String(t.id) === loginBtn.getAttribute("data-login");
+                });
+
+                if (teacher) {
+                    window.AccountManager.openLoginManager(
+                        "teacher",
+                        teacher,
+                        function () { if (renderRef) renderRef(); }
+                    );
+                }
+
+                return;
+            }
 
             const btn =
                 e.target.closest("[data-mark]");

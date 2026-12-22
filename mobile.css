@@ -187,3 +187,10 @@
     .sidebar .brand{position:relative;}
     .sidebar-close{display:grid;place-items:center;position:absolute;right:0;top:4px;width:36px;height:36px;border:0;border-radius:9px;background:#f1f4f9;color:#475569;font-size:14px;}
 }
+
+/* Login buttons inside phone cards */
+@media (max-width:640px){
+    .login-btn{max-width:100%;margin:0 0 6px;}
+    table.m-cards td[data-label="Actions"]{display:flex !important;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap;}
+    .cred-list code{font-size:15px;}
+}

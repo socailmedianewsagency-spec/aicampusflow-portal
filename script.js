@@ -1967,10 +1967,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         event.preventDefault();
 
-        if (
-            window.RoleScope &&
-            !window.RoleScope.canManageStudents()
-        ) {
+        if (!canAddStudents()) {
             return;
         }
 
@@ -2008,9 +2005,34 @@ document.addEventListener("DOMContentLoaded", function () {
 
         };
 
+        if (!canAddStudentToClass(newStudent.cls)) {
+            return;
+        }
+
         students.unshift(newStudent);
 
         persistStudents();
+
+        // Every new student gets a username and password for the
+        // student / parent portal, shown once to forward.
+        let login = null;
+
+        if (canManageLogin(newStudent)) {
+            const res = window.AccountManager.createStudentLogin(newStudent);
+            if (res.ok) login = res;
+        }
+
+        if (login) {
+            document.getElementById("studentModal").addEventListener(
+                "hidden.bs.modal",
+                function () {
+                    window.AccountManager.showCredentials(
+                        "student", newStudent, login.user, login.password
+                    );
+                },
+                { once: true }
+            );
+        }
 
         if (typeof window.logAudit === "function") {
 
@@ -2042,6 +2064,36 @@ document.addEventListener("DOMContentLoaded", function () {
 
     });
 
+    // ---------- Student add / login permissions ----------
+
+    function canAddStudents() {
+        return !window.RoleScope ||
+            (typeof window.RoleScope.canAddStudents === "function"
+                ? window.RoleScope.canAddStudents()
+                : window.RoleScope.canManageStudents());
+    }
+
+    function canAddStudentToClass(cls) {
+        return !window.RoleScope ||
+            (typeof window.RoleScope.canAddStudentToClass === "function"
+                ? window.RoleScope.canAddStudentToClass(cls)
+                : window.RoleScope.canManageStudents());
+    }
+
+    function canManageStudentRecords() {
+        return !window.RoleScope || window.RoleScope.canManageStudents();
+    }
+
+    function canManageLogin(student) {
+        return !!(window.AccountManager &&
+            window.AccountManager.canManageStudentLogin(student));
+    }
+
+    // Actions column: Administrators (delete + login) and teachers (login).
+    function showStudentActions() {
+        return canManageStudentRecords() || canAddStudents();
+    }
+
     // ==================================================
     // STUDENTS PAGE
     // ==================================================
@@ -2056,9 +2108,9 @@ document.addEventListener("DOMContentLoaded", function () {
             `
         ).join("");
 
-        const canManage =
-            !window.RoleScope ||
-            window.RoleScope.canManageStudents();
+        const canManage = canAddStudents();
+
+        const showActions = showStudentActions();
 
         return `
 
@@ -2140,7 +2192,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             <th>Fee</th>
 
                             ${
-                                canManage
+                                showActions
                                     ? "<th>Actions</th>"
                                     : ""
                             }
@@ -2208,14 +2260,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 <tr>
 
                     <td
-                        colspan="${
-                            (
-                                !window.RoleScope ||
-                                window.RoleScope.canManageStudents()
-                            )
-                                ? 7
-                                : 6
-                        }"
+                        colspan="${showStudentActions() ? 7 : 6}"
                         class="empty-state"
                     >
                         No students found.
@@ -2284,26 +2329,49 @@ document.addEventListener("DOMContentLoaded", function () {
                 </td>
 
                 ${
-                    (
-                        !window.RoleScope ||
-                        window.RoleScope.canManageStudents()
-                    )
+                    showStudentActions()
 
                         ? `
                             <td
-                                class="text-end"
+                                class="text-end text-nowrap"
                                 data-label="Actions"
                             >
 
-                                <button
-                                    class="icon-btn"
-                                    type="button"
-                                    data-delete="${student.id}"
-                                    title="Delete"
-                                    aria-label="Delete ${esc(student.name)}"
-                                >
-                                    <i class="bi bi-trash"></i>
-                                </button>
+                                ${
+                                    canManageLogin(student)
+                                        ? (() => {
+                                            const login = window.AccountManager.findStudentLogin(student);
+                                            return `
+                                                <button
+                                                    class="login-btn${login ? "" : " none"}"
+                                                    type="button"
+                                                    data-student-login="${student.id}"
+                                                    title="Login access"
+                                                    aria-label="Login access for ${esc(student.name)}"
+                                                >
+                                                    <i class="bi ${login ? "bi-key-fill" : "bi-person-plus"}" aria-hidden="true"></i>
+                                                    <span>${login ? esc(login.username) : "Create login"}</span>
+                                                </button>
+                                            `;
+                                        })()
+                                        : ""
+                                }
+
+                                ${
+                                    canManageStudentRecords()
+                                        ? `
+                                            <button
+                                                class="icon-btn"
+                                                type="button"
+                                                data-delete="${student.id}"
+                                                title="Delete"
+                                                aria-label="Delete ${esc(student.name)}"
+                                            >
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        `
+                                        : ""
+                                }
 
                             </td>
                         `
@@ -2341,11 +2409,25 @@ document.addEventListener("DOMContentLoaded", function () {
 
             addBtn.addEventListener("click", function () {
 
-                if (
-                    window.RoleScope &&
-                    !window.RoleScope.canManageStudents()
-                ) {
+                if (!canAddStudents()) {
                     return;
+                }
+
+                // Teachers can pick only their own classes.
+                const classSelect = document.getElementById("sClass");
+
+                Array.from(classSelect.options).forEach(option => {
+                    if (!option.value) return;
+                    const ok = canAddStudentToClass(option.value);
+                    option.hidden = !ok;
+                    option.disabled = !ok;
+                });
+
+                if (
+                    classSelect.selectedOptions[0] &&
+                    classSelect.selectedOptions[0].disabled
+                ) {
+                    classSelect.value = "";
                 }
 
                 modal.show();
@@ -2358,6 +2440,27 @@ document.addEventListener("DOMContentLoaded", function () {
 
         document.getElementById("studentRows")
             .addEventListener("click", function (event) {
+
+                const loginButton =
+                    event.target.closest("[data-student-login]");
+
+                if (loginButton) {
+
+                    const student = students.find(item =>
+                        Number(item.id) ===
+                        Number(loginButton.dataset.studentLogin)
+                    );
+
+                    if (student && canManageLogin(student)) {
+                        window.AccountManager.openLoginManager(
+                            "student",
+                            student,
+                            renderStudentRows
+                        );
+                    }
+
+                    return;
+                }
 
                 const button =
                     event.target.closest("[data-delete]");
@@ -2387,6 +2490,16 @@ document.addEventListener("DOMContentLoaded", function () {
                     );
 
                     persistStudents();
+
+                    // The student's portal login goes with the record.
+                    const orphanLogin =
+                        deleted && window.AccountManager
+                            ? window.AccountManager.findStudentLogin(deleted)
+                            : null;
+
+                    if (orphanLogin && window.UserStore) {
+                        window.UserStore.remove(orphanLogin.id);
+                    }
 
                     if (
                         deleted &&

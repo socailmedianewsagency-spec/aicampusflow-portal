@@ -1073,3 +1073,59 @@ select.st-day{padding:4px 8px;border:1px solid #d1d5db;border-radius:6px;backgro
 .auth-setup-intro strong{font-size:14px;display:block;}
 .auth-setup-intro p{font-size:12px;margin:3px 0 0;line-height:1.5;}
 .auth-tabs[hidden]{display:none !important;}
+
+/* ---------- Show / hide password (accounts.js) ---------- */
+.pw-wrap{position:relative;display:block;}
+.pw-wrap > input{padding-right:46px;}
+.pw-eye{position:absolute;top:50%;right:6px;transform:translateY(-50%);width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:#64748b;font-size:16px;}
+.pw-eye:hover{background:#f1f4f9;color:var(--primary);}
+.pw-eye:focus-visible{outline:2px solid var(--primary);outline-offset:1px;}
+
+/* ---------- Login access buttons (teachers & students tables) ---------- */
+.login-btn{display:inline-flex;align-items:center;gap:6px;max-width:190px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:600;margin-right:6px;vertical-align:middle;}
+.login-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.login-btn:hover{background:#e0e7ff;}
+.login-btn.none{border-style:dashed;background:#fff;color:#64748b;border-color:#cbd5e1;}
+.login-btn.none:hover{color:var(--primary);border-color:var(--primary);}
+
+/* ---------- Credentials card ---------- */
+.cred-head{display:flex;gap:12px;align-items:center;margin-bottom:14px;}
+.cred-head i{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#eef2ff;color:var(--primary);font-size:20px;}
+.cred-head strong{display:block;font-size:15px;color:var(--dark);}
+.cred-head span{font-size:12px;color:var(--muted);}
+.cred-list{margin:0 0 12px;border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.cred-list > div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--border);}
+.cred-list > div:last-child{border-bottom:0;}
+.cred-list dt{font-size:11px;font-weight:600;color:var(--muted);margin:0;}
+.cred-list dd{margin:0;text-align:right;min-width:0;}
+.cred-list code{font-size:16px;font-weight:700;color:var(--dark);background:#f5f7fb;border-radius:6px;padding:3px 8px;letter-spacing:.3px;user-select:all;}
+.cred-url{font-size:11px;color:var(--muted);word-break:break-all;}
+.cred-note{display:flex;gap:8px;font-size:12px;line-height:1.5;color:#92400e;background:#fffbeb;border-radius:10px;padding:10px 12px;}
+.cred-actions{display:flex;gap:10px;flex-wrap:wrap;}
+.cred-actions > *{flex:1 1 160px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;}
+.cred-wa{background:#16a34a !important;border-color:#16a34a !important;color:#fff !important;}
+.cred-wa:hover{background:#15803d !important;}
+.cred-small{font-size:11px;color:var(--muted);margin:10px 0 0;}
+
+/* ---------- Login access manager ---------- */
+.acct-summary{border:1px solid var(--border);border-radius:12px;padding:4px 14px;margin-bottom:14px;}
+.acct-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);font-size:12px;}
+.acct-row:last-child{border-bottom:0;}
+.acct-row > span:first-child{color:var(--muted);}
+.acct-row code{font-size:14px;color:var(--dark);}
+.acct-actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
+.acct-actions > *{flex:1 1 180px;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
+.acct-custom{border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px;display:grid;gap:8px;}
+.acct-custom[hidden]{display:none;}
+.acct-error{font-size:12px;color:#b91c1c;background:#fef2f2;border-radius:8px;padding:8px 10px;}
+.acct-msg{font-size:12px;color:#166534;background:#f0fdf4;border-radius:8px;padding:9px 12px;margin-bottom:12px;}
+.acct-danger{border-top:1px solid var(--border);padding-top:12px;}
+.acct-remove{border:0;background:transparent;color:#dc2626;font-size:12px;font-weight:600;padding:6px 0;display:inline-flex;gap:6px;align-items:center;}
+.acct-confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding:10px 12px;border-radius:10px;background:#fef2f2;font-size:12px;color:#7f1d1d;}
+.acct-confirm[hidden]{display:none;}
+.acct-confirm span{flex:1 1 100%;}
+.acct-remove-yes{border:0;background:#dc2626;color:#fff;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;}
+.acct-empty{text-align:center;padding:8px 0 14px;}
+.acct-empty i{font-size:30px;color:var(--primary);}
+.acct-empty p{margin:6px 0 0;font-size:13px;}
+.login-cell{white-space:nowrap;}

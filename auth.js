@@ -566,6 +566,27 @@
             ].includes(currentRole());
         },
 
+        // Administrators add students to any class. A teacher adds
+        // students only to the classes where they are Class Teacher
+        // (the same classes whose roster they can see).
+        canAddStudents: function () {
+
+            if (this.canManageStudents()) return true;
+
+            return this.isTeacher() &&
+                teacherClassTeacherClasses(currentUser()).length > 0;
+        },
+
+        canAddStudentToClass: function (className) {
+
+            if (this.canManageStudents()) return true;
+
+            return this.isTeacher() &&
+                teacherClassTeacherClasses(currentUser()).some(cls =>
+                    matchesClass(cls, className)
+                );
+        },
+
         canManageFees: function () {
 
             return [
@@ -1208,30 +1229,6 @@
 
                 </div>
 
-                <div class="auth-tabs" role="tablist">
-
-                    <button
-                        type="button"
-                        id="authTabSignIn"
-                        class="auth-tab active"
-                        aria-selected="true"
-                    >
-                        <i class="bi bi-box-arrow-in-right"></i>
-                        Sign In
-                    </button>
-
-                    <button
-                        type="button"
-                        id="authTabRegister"
-                        class="auth-tab"
-                        aria-selected="false"
-                    >
-                        <i class="bi bi-person-plus"></i>
-                        First-Time Registration
-                    </button>
-
-                </div>
-
                 ${setupPanel}
 
                 <!-- SIGN IN -->
@@ -1341,270 +1338,6 @@
 
                 </section>
 
-                <!-- FIRST-TIME REGISTRATION -->
-                <section
-                    id="authRegisterPanel"
-                    class="auth-panel"
-                    hidden
-                >
-
-                    <form id="registerForm" novalidate>
-
-                        <div class="auth-field">
-
-                            <label
-                                class="form-label"
-                                for="regName"
-                            >
-                                Full Name
-                            </label>
-
-                            <input
-                                type="text"
-                                class="form-control"
-                                id="regName"
-                                autocomplete="name"
-                                placeholder="Your full name"
-                                minlength="2"
-                                required
-                            >
-
-                        </div>
-
-                        <div class="auth-field">
-
-                            <label
-                                class="form-label"
-                                for="regUsername"
-                            >
-                                Username / Email
-                            </label>
-
-                            <input
-                                type="text"
-                                class="form-control"
-                                id="regUsername"
-                                autocomplete="username"
-                                placeholder="Choose username or enter email"
-                                required
-                            >
-
-                        </div>
-
-                        <div class="auth-field-grid">
-
-                            <div class="auth-field">
-
-                                <label
-                                    class="form-label"
-                                    for="regPassword"
-                                >
-                                    Password
-                                </label>
-
-                                <div class="auth-pass">
-
-                                    <input
-                                        type="password"
-                                        class="form-control"
-                                        id="regPassword"
-                                        autocomplete="new-password"
-                                        minlength="8"
-                                        placeholder="At least 8 characters"
-                                        required
-                                    >
-
-                                    <button
-                                        type="button"
-                                        class="auth-eye"
-                                        id="regEye"
-                                        aria-label="Show password"
-                                    >
-                                        <i class="bi bi-eye"></i>
-                                    </button>
-
-                                </div>
-
-                            </div>
-
-                            <div class="auth-field">
-
-                                <label
-                                    class="form-label"
-                                    for="regConfirm"
-                                >
-                                    Confirm Password
-                                </label>
-
-                                <input
-                                    type="password"
-                                    class="form-control"
-                                    id="regConfirm"
-                                    autocomplete="new-password"
-                                    minlength="8"
-                                    placeholder="Repeat password"
-                                    required
-                                >
-
-                            </div>
-
-                        </div>
-
-                        <div class="auth-field">
-
-                            <label
-                                class="form-label"
-                                for="regRole"
-                            >
-                                Register as
-                            </label>
-
-                            <select
-                                class="form-select"
-                                id="regRole"
-                                required
-                            >
-                                <option value="Parent / Student">
-                                    Parent / Student
-                                </option>
-
-                                <option value="Teacher">
-                                    Teacher
-                                </option>
-                            </select>
-
-                            <small class="auth-field-note">
-                                Administrator and Principal accounts are created by the school administration.
-                            </small>
-
-                        </div>
-
-                        <div
-                            id="regParentFields"
-                            class="auth-role-fields"
-                        >
-
-                            <div class="auth-field">
-
-                                <label
-                                    class="form-label"
-                                    for="regChildName"
-                                >
-                                    Child Name (as listed in student records)
-                                </label>
-
-                                <input
-                                    type="text"
-                                    class="form-control"
-                                    id="regChildName"
-                                    placeholder="Student's full name"
-                                    required
-                                >
-
-                            </div>
-
-                            <div class="auth-field">
-
-                                <label
-                                    class="form-label"
-                                    for="regChildClass"
-                                >
-                                    Child Class
-                                </label>
-
-                                <select
-                                    class="form-select"
-                                    id="regChildClass"
-                                    required
-                                >
-                                    ${classOptions}
-                                </select>
-
-                            </div>
-
-                        </div>
-
-                        <div
-                            id="regTeacherFields"
-                            class="auth-role-fields"
-                            hidden
-                        >
-
-                            <div class="auth-field-grid">
-
-                                <div class="auth-field">
-
-                                    <label
-                                        class="form-label"
-                                        for="regTeacherClass"
-                                    >
-                                        Assigned Class
-                                    </label>
-
-                                    <select
-                                        class="form-select"
-                                        id="regTeacherClass"
-                                        disabled
-                                    >
-                                        ${classOptions}
-                                    </select>
-
-                                </div>
-
-                                <div class="auth-field">
-
-                                    <label
-                                        class="form-label"
-                                        for="regTeacherSubject"
-                                    >
-                                        Assigned Subject
-                                    </label>
-
-                                    <select
-                                        class="form-select"
-                                        id="regTeacherSubject"
-                                        disabled
-                                    >
-                                        ${subjectOptions}
-                                    </select>
-
-                                </div>
-
-                            </div>
-
-                            <small class="auth-field-note">
-                                Registration creates a Subject Teacher assignment.
-                                Class Teacher access is configured by an Administrator in Teacher Assignments.
-                            </small>
-
-                        </div>
-
-                        <div
-                            class="auth-error"
-                            id="regError"
-                            role="alert"
-                            hidden
-                        ></div>
-
-                        <div
-                            class="auth-success"
-                            id="regSuccess"
-                            role="status"
-                            hidden
-                        ></div>
-
-                        <button
-                            type="submit"
-                            class="primary-btn auth-submit"
-                        >
-                            <i class="bi bi-person-check"></i>
-                            Create Account
-                        </button>
-
-                    </form>
-
-                </section>
-
 
             </div>
 
@@ -1639,7 +1372,7 @@
                     </h4>
 
                     <p>
-                        Enter your registered username or email address.
+                        Forgot your password? Your school can reset it for you.
                     </p>
 
                     <label
@@ -1682,47 +1415,14 @@
 
         const loginForm = $("loginForm");
 
-        const registerForm = $("registerForm");
-
         const loginError = $("lgError");
 
-        const regError = $("regError");
-
-        const regSuccess = $("regSuccess");
-
-        function setTab(tab) {
-
-            const signIn = tab === "signin";
-
-            $("authSignInPanel").hidden = !signIn;
-
-            $("authRegisterPanel").hidden = signIn;
-
-            $("authTabSignIn").classList.toggle(
-                "active",
-                signIn
-            );
-
-            $("authTabRegister").classList.toggle(
-                "active",
-                !signIn
-            );
-
-            $("authTabSignIn").setAttribute(
-                "aria-selected",
-                String(signIn)
-            );
-
-            $("authTabRegister").setAttribute(
-                "aria-selected",
-                String(!signIn)
-            );
-
+        // Accounts are created by the school (Administrator for staff,
+        // Administrator or class teacher for students), so the sign-in
+        // form is the only tab.
+        function setTab() {
+            $("authSignInPanel").hidden = false;
             loginError.hidden = true;
-
-            regError.hidden = true;
-
-            regSuccess.hidden = true;
         }
 
         function showLoginError(message) {
@@ -1732,15 +1432,6 @@
             loginError.hidden = false;
 
             $("lgNotice").hidden = true;
-        }
-
-        function showRegisterError(message) {
-
-            regError.textContent = message;
-
-            regError.hidden = false;
-
-            regSuccess.hidden = true;
         }
 
         // ---------- Inline Field Validation ----------
@@ -1873,7 +1564,7 @@
                 });
         }
 
-        [loginForm, registerForm].forEach(form => {
+        [loginForm].forEach(form => {
 
             form.addEventListener("input", event => {
 
@@ -1936,164 +1627,9 @@
             );
         }
 
-        function updateRegistrationRoleFields() {
-
-            const isTeacher =
-                $("regRole").value === "Teacher";
-
-            $("regParentFields").hidden = isTeacher;
-
-            $("regTeacherFields").hidden = !isTeacher;
-
-            [
-                $("regChildName"),
-                $("regChildClass")
-            ].forEach(control => {
-
-                control.disabled = isTeacher;
-
-                control.required = !isTeacher;
-
-            });
-
-            [
-                $("regTeacherClass"),
-                $("regTeacherSubject")
-            ].forEach(control => {
-
-                control.disabled = !isTeacher;
-
-                control.required = isTeacher;
-
-            });
-        }
-
-        function createTeacherAssignment(
-            user,
-            className,
-            subject
-        ) {
-
-            const record = {
-
-                teacherId: Number(user.id),
-
-                teacherName: user.name,
-
-                className: String(className),
-
-                subject: String(subject),
-
-                classTeacher: false
-
-            };
-
-            if (
-                window.TeacherAssignmentStore &&
-                typeof window.TeacherAssignmentStore.add === "function"
-            ) {
-
-                const result =
-                    window.TeacherAssignmentStore.add(record);
-
-                if (!result || !result.ok) {
-
-                    throw new Error(
-                        result && result.message ||
-                        "Teacher assignment could not be saved."
-                    );
-                }
-
-            } else {
-
-                let rows = [];
-
-                try {
-
-                    const raw = localStorage.getItem(
-                        "edumanage_teacher_assignments"
-                    );
-
-                    rows = raw ? JSON.parse(raw) : [];
-
-                } catch (error) {
-                    rows = [];
-                }
-
-                if (!Array.isArray(rows)) {
-                    rows = [];
-                }
-
-                const duplicate = rows.some(row =>
-
-                    Number(row.teacherId) === Number(user.id) &&
-
-                    normalizedClass(row.className) ===
-                        normalizedClass(className) &&
-
-                    String(row.subject || "").trim().toLowerCase() ===
-                        String(subject).trim().toLowerCase()
-
-                );
-
-                if (duplicate) {
-
-                    throw new Error(
-                        "This class and subject assignment already exists."
-                    );
-                }
-
-                const nextId = rows.reduce(
-                    (max, row) =>
-                        Math.max(max, Number(row.id) || 0),
-                    0
-                ) + 1;
-
-                rows.push({
-                    id: nextId,
-                    ...record
-                });
-
-                localStorage.setItem(
-                    "edumanage_teacher_assignments",
-                    JSON.stringify(rows)
-                );
-            }
-
-            user.assignedClasses = [String(className)];
-
-            if (
-                window.UserStore &&
-                typeof window.UserStore.save === "function"
-            ) {
-                window.UserStore.save();
-            }
-        }
-
-        $("authTabSignIn").addEventListener(
-            "click",
-            () => setTab("signin")
-        );
-
-        $("authTabRegister").addEventListener(
-            "click",
-            () => setTab("register")
-        );
-
-        $("regRole").addEventListener(
-            "change",
-            updateRegistrationRoleFields
-        );
-
         $("lgEye").addEventListener("click", function () {
             togglePassword("lgPass", this);
         });
-
-        $("regEye").addEventListener("click", function () {
-            togglePassword("regPassword", this);
-        });
-
-        updateRegistrationRoleFields();
 
         // ---------- Sign In ----------
 
@@ -2177,303 +1713,6 @@
 
         });
 
-        // ---------- Registration ----------
-
-        registerForm.addEventListener("submit", function (event) {
-
-            event.preventDefault();
-
-            regError.hidden = true;
-
-            regSuccess.hidden = true;
-
-            if (
-                !registerForm.checkValidity() ||
-                !validateFormFields(registerForm)
-            ) {
-
-                registerForm.classList.add("was-validated");
-
-                validateFormFields(registerForm);
-
-                showRegisterError(
-                    "Complete the highlighted required fields. Passwords must contain at least 8 characters."
-                );
-
-                return;
-            }
-
-            const name = $("regName")
-                .value
-                .trim()
-                .replace(/\s+/g, " ");
-
-            const username = $("regUsername")
-                .value
-                .trim()
-                .toLowerCase();
-
-            const password =
-                $("regPassword").value;
-
-            const confirm =
-                $("regConfirm").value;
-
-            const selectedRole =
-                $("regRole").value;
-
-            if (name.length < 2) {
-
-                showFieldError(
-                    "regName",
-                    "Enter a full name with at least 2 characters."
-                );
-
-                showRegisterError(
-                    "Please review the highlighted field."
-                );
-
-                return;
-            }
-
-            const validUsername =
-                /^[a-z0-9._-]{3,40}$/.test(username) ||
-                /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username);
-
-            if (!validUsername) {
-
-                showFieldError(
-                    "regUsername",
-                    "Enter a username with 3–40 characters or a valid email address."
-                );
-
-                showRegisterError(
-                    "Please review the highlighted field."
-                );
-
-                return;
-            }
-
-            if (password.length < 8) {
-
-                showFieldError(
-                    "regPassword",
-                    "Use a password with at least 8 characters."
-                );
-
-                showRegisterError(
-                    "Please review the highlighted field."
-                );
-
-                return;
-            }
-
-            if (password !== confirm) {
-
-                showFieldError("regPassword", "");
-
-                showFieldError(
-                    "regConfirm",
-                    "Passwords do not match."
-                );
-
-                showRegisterError(
-                    "Please review the highlighted field."
-                );
-
-                return;
-            }
-
-            if (
-                !["Parent / Student", "Teacher"].includes(selectedRole)
-            ) {
-
-                showRegisterError(
-                    "Public registration is limited to Parent / Student and Teacher accounts."
-                );
-
-                return;
-            }
-
-            const duplicate = window.UserStore.list().some(user =>
-
-                String(user.username || "")
-                    .trim()
-                    .toLowerCase() === username
-
-            );
-
-            if (duplicate) {
-
-                showRegisterError(
-                    "This username or email is already registered. Choose another one."
-                );
-
-                return;
-            }
-
-            const userRecord = {
-
-                name: name,
-
-                username: username,
-
-                password: password,
-
-                phone: "",
-
-                role: selectedRole,
-
-                assignedClasses: []
-
-            };
-
-            let teacherClass = "";
-
-            let teacherSubject = "";
-
-            if (selectedRole === "Parent / Student") {
-
-                const childName = $("regChildName")
-                    .value
-                    .trim()
-                    .replace(/\s+/g, " ");
-
-                const childClass =
-                    $("regChildClass").value;
-
-                const matches = sourceStudents().filter(student =>
-
-                    String(student.name || "")
-                        .trim()
-                        .toLowerCase() === childName.toLowerCase() &&
-
-                    matchesClass(student.cls, childClass)
-
-                );
-
-                if (matches.length !== 1) {
-
-                    showFieldError(
-                        "regChildName",
-                        matches.length > 1
-                            ? "Multiple students match this name and class."
-                            : "No matching student was found for this name and class."
-                    );
-
-                    showFieldError(
-                        "regChildClass",
-                        "Confirm the student's class."
-                    );
-
-                    showRegisterError(
-                        "Please verify the child details with the school administrator."
-                    );
-
-                    return;
-                }
-
-                const child = matches[0];
-
-                userRecord.childId = Number(child.id);
-
-                userRecord.childName = child.name;
-
-                userRecord.childClass = String(child.cls);
-
-            } else {
-
-                teacherClass =
-                    $("regTeacherClass").value;
-
-                teacherSubject =
-                    $("regTeacherSubject").value;
-
-                if (!teacherClass || !teacherSubject) {
-
-                    showFieldError(
-                        "regTeacherClass",
-                        "Select an assigned class."
-                    );
-
-                    showFieldError(
-                        "regTeacherSubject",
-                        "Select an assigned subject."
-                    );
-
-                    showRegisterError(
-                        "Please complete the highlighted assignment fields."
-                    );
-
-                    return;
-                }
-
-                userRecord.assignedClasses = [teacherClass];
-            }
-
-            let createdUser = null;
-
-            try {
-
-                createdUser =
-                    window.UserStore.add(userRecord);
-
-                if (!createdUser || !createdUser.id) {
-
-                    throw new Error(
-                        "The user account could not be saved."
-                    );
-                }
-
-                if (selectedRole === "Teacher") {
-
-                    createTeacherAssignment(
-                        createdUser,
-                        teacherClass,
-                        teacherSubject
-                    );
-                }
-
-            } catch (error) {
-
-                if (
-                    createdUser &&
-                    window.UserStore &&
-                    typeof window.UserStore.remove === "function"
-                ) {
-
-                    window.UserStore.remove(createdUser.id);
-                }
-
-                showRegisterError(
-                    error.message ||
-                    "The account could not be registered. Please try again."
-                );
-
-                return;
-            }
-
-            registerForm.reset();
-
-            registerForm.classList.remove("was-validated");
-
-            clearFormFieldErrors(registerForm);
-
-            updateRegistrationRoleFields();
-
-            setTab("signin");
-
-            $("lgUser").value = username;
-
-            $("lgPass").value = "";
-
-            $("lgNotice").textContent =
-                "Your account has been created. Sign in with your username or email and password.";
-
-            $("lgNotice").hidden = false;
-
-        });
-
         // ---------- Account Recovery ----------
 
         $("forgotBtn").addEventListener("click", function () {
@@ -2506,7 +1745,7 @@
             result.hidden = false;
 
             result.textContent =
-                "If the account exists, password reset instructions will be sent to the registered contact method.";
+                "Passwords are reset by your school. Teachers and staff: ask the school Administrator. Students and parents: ask your class teacher or the Administrator. They can give you a new password from the portal.";
 
         });
 
@@ -2514,12 +1753,10 @@
 
         function showSetupMode(on) {
             $("authSetupPanel").hidden = !on;
-            screen.querySelector(".auth-tabs").hidden = on;
             if (on) {
                 $("authSignInPanel").hidden = true;
-                $("authRegisterPanel").hidden = true;
             } else {
-                setTab("signin");
+                setTab();
             }
         }
 
