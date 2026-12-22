@@ -38,7 +38,7 @@
 
     window.showProModal = function (feature) {
         ensureModal();
-        const admin = window.AppConfig.role === "Administrator";
+        const admin = ["Administrator", "Owner / Principal"].includes(window.AppConfig.role);
         document.getElementById("proFeature").textContent = feature || "Yeh feature";
         document.getElementById("proGoSettings").hidden = !admin;
         document.getElementById("proHint").textContent = admin

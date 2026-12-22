@@ -138,8 +138,9 @@
         return role() === "Teacher";
     }
 
+    // The Principal / Owner has every right the Administrator has.
     function isAdministrator() {
-        return role() === "Administrator";
+        return isAdminOrPrincipal();
     }
 
     function isAdminOrPrincipal() {
@@ -805,7 +806,7 @@
 
         audit(
             "Complaint #" + complaint.id +
-            " deleted by Administrator"
+            " deleted by " + role()
         );
 
         return { ok: true };

@@ -82,8 +82,23 @@
             : (window.AppConfig.role || "");
     }
 
+    // The Principal / Owner has every right the Administrator has.
     function isAdministrator() {
-        return currentRole() === "Administrator";
+        return ["Administrator", "Owner / Principal"].includes(currentRole());
+    }
+
+    function isOwner() {
+        return currentRole() === "Owner / Principal";
+    }
+
+    function isCloud() {
+        return !!(window.AICF && window.AICF.enabled);
+    }
+
+    // Only the Principal can change the Principal's own account.
+    function canEditUser(user) {
+        return isAdministrator() &&
+            (user.role !== "Owner / Principal" || isOwner());
     }
 
     function usersList() {
@@ -793,7 +808,7 @@
                                         type="password"
                                         class="form-control"
                                         id="uPass"
-                                        minlength="6"
+                                        minlength="8"
                                         autocomplete="new-password"
                                     >
 
@@ -801,7 +816,7 @@
                                         class="form-text"
                                         id="uPassHint"
                                     >
-                                        At least 6 characters.
+                                        At least 8 characters.
                                     </small>
 
                                 </div>
@@ -1074,9 +1089,8 @@
             const password =
                 document.getElementById("uPass").value;
 
-            if (!editing && password.length < 6) {
-
-                alert("The password must contain at least 6 characters.");
+            if ((!editing || password) && password.length < 8) {
+                alert("The password must contain at least 8 characters.");
 
                 return;
             }
@@ -1310,7 +1324,7 @@
             document.getElementById("uPassHint").textContent =
                 user
                     ? "Enter a new password to change it. Leave this field blank to keep the current password."
-                    : "At least 6 characters.";
+                    : "At least 8 characters.";
 
             document.getElementById("uChildId").innerHTML =
                 studentOptions(user ? user.childId : "");
@@ -1323,6 +1337,16 @@
 
             document.getElementById("uPhone").value =
                 user ? user.phone || "" : "";
+
+            // The Principal role is created with the school: it cannot be
+            // given to a new user or moved to another account.
+            const ownerRow = !!user && user.role === "Owner / Principal";
+
+            Array.from(roleSelect.options).forEach(option => {
+                const isOwnerRole = option.value === "Owner / Principal";
+                option.hidden = isOwnerRole !== ownerRow;
+                option.disabled = isOwnerRole !== ownerRow;
+            });
 
             roleSelect.value =
                 user ? user.role : "Administrator";
@@ -1909,7 +1933,7 @@
                     <div class="card-heading">
                         <div>
                             <h5>Application Package</h5>
-                            <p>Choose which package features are available.</p>
+                            <p>${isCloud() ? "The package is set by AI Campus Flow for your school." : "Choose which package features are available."}</p>
                         </div>
                     </div>
 
@@ -1924,6 +1948,7 @@
                                 name="pkg"
                                 value="basic"
                                 ${!premium ? "checked" : ""}
+                                ${isCloud() ? "disabled" : ""}
                             >
 
                             <strong>Basic</strong>
@@ -1944,6 +1969,7 @@
                                 name="pkg"
                                 value="premium"
                                 ${premium ? "checked" : ""}
+                                ${isCloud() ? "disabled" : ""}
                             >
 
                             <strong>Premium</strong>
@@ -2033,7 +2059,7 @@
 
                         <td>
                             ${esc(user.username)}
-                            ${user.password
+                            ${user.password || isCloud()
                                 ? ""
                                 : `<span class="status-badge new" title="Edit this user to set a password">No password</span>`}
                         </td>
@@ -2047,10 +2073,8 @@
                         <td class="text-end text-nowrap">
 
                             ${
-                                isAdministrator()
-
+                                canEditUser(user)
                                     ? `
-
                                         <button
                                             class="icon-btn"
                                             type="button"
@@ -2061,6 +2085,7 @@
                                             <i class="bi bi-pencil-square" aria-hidden="true"></i>
                                         </button>
 
+                                        ${user.role === "Owner / Principal" ? "" : `
                                         <button
                                             class="icon-btn"
                                             type="button"
@@ -2069,7 +2094,7 @@
                                             aria-label="Delete user ${esc(user.name)}"
                                         >
                                             <i class="bi bi-trash" aria-hidden="true"></i>
-                                        </button>
+                                        </button>`}
 
                                     `
 
@@ -2211,7 +2236,8 @@
                             id === currentId ||
                             (
                                 user.role === "Administrator" &&
-                                adminCount <= 1
+                                adminCount <= 1 &&
+                                !isOwner()
                             )
                         ) {
 

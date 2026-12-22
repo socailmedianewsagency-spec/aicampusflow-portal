@@ -529,7 +529,7 @@
                     <div class="acct-row"><span>Role</span><strong>${esc(roleLabel)}</strong></div>
                     <div class="acct-row"><span>Username</span><strong><code>${esc(user.username)}</code></strong></div>
                     <div class="acct-row"><span>Status</span>
-                        ${user.password
+                        ${user.password || cloud()
                             ? '<span class="status-badge approved">Active</span>'
                             : '<span class="status-badge new">No password</span>'}
                     </div>
