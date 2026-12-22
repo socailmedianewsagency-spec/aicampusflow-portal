@@ -53,11 +53,14 @@
 
     function dateOnlyText(value) {
         if (!value || /^(earlier record|filed by user)$/i.test(String(value).trim())) {
-            return "20 Dec 2026";
+            return "Earlier record";
         }
 
-        const parsed = new Date(value);
-        if (Number.isNaN(parsed.getTime())) return "20 Dec 2026";
+        // Plain "YYYY-MM-DD" is a Pakistan calendar date.
+        const parsed = window.PKTime.isKey(value)
+            ? window.PKTime.keyToDate(value)
+            : new Date(value);
+        if (Number.isNaN(parsed.getTime())) return String(value);
 
         return parsed.toLocaleDateString("en-GB", {
             timeZone: "Asia/Karachi",
@@ -211,7 +214,7 @@
             status: "Pending",
             ackBy: "",
             ackAt: "",
-            date: "20 Dec 2026",
+            date: window.PKTime.addDays(window.PKTime.todayKey(), -2),
             thread: []
         },
         {
@@ -228,7 +231,7 @@
             status: "Resolved",
             ackBy: "Teacher",
             ackAt: "",
-            date: "20 Dec 2026",
+            date: window.PKTime.addDays(window.PKTime.todayKey(), -2),
             thread: []
         },
         {
@@ -245,7 +248,7 @@
             status: "Resolved",
             ackBy: "Parent",
             ackAt: "",
-            date: "20 Dec 2026",
+            date: window.PKTime.addDays(window.PKTime.todayKey(), -2),
             thread: []
         },
         {
@@ -262,7 +265,7 @@
             status: "Pending",
             ackBy: "",
             ackAt: "",
-            date: "20 Dec 2026",
+            date: window.PKTime.addDays(window.PKTime.todayKey(), -2),
             thread: []
         }
     ];

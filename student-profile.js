@@ -115,7 +115,7 @@
             if (status) {
                 return {
                     status: status,
-                    date: new Date().toISOString().slice(0, 10)
+                    date: window.PKTime.todayKey()
                 };
             }
         }
@@ -331,7 +331,7 @@
         const studentClass = classDisplay(student);
         const roll = rollOf(student);
 
-        const generated = new Date().toLocaleDateString("en-GB", {
+        const generated = window.PKTime.format(new Date(), {
             day: "2-digit",
             month: "long",
             year: "numeric"
@@ -637,6 +637,11 @@ window.addEventListener("load",function(){
             ? attendance.date
             : "Not available";
 
+        const monthAttendance =
+            typeof window.getAttendanceMonthSummary === "function"
+                ? window.getAttendanceMonthSummary(student.id)
+                : null;
+
         const fee = feeStatus(student);
         const feeValue = feeAmount(student);
         const fines = getFines(student);
@@ -768,12 +773,23 @@ window.addEventListener("load",function(){
 
             ${section("Attendance", "bi-calendar-check", `
                 <div class="sp-kvs">
-                    ${kv("Latest recorded status", esc(statusLabel))}
-                    ${kv("Record date", esc(statusDate))}
+                    ${kv("Today's status", esc(statusLabel))}
+                    ${kv("Date", esc(window.PKTime.isKey(statusDate)
+                        ? window.PKTime.format(statusDate, { day: "numeric", month: "short", year: "numeric" })
+                        : statusDate))}
+                    ${monthAttendance
+                        ? kv("This month (" + esc(window.PKTime.monthLabel()) + ")",
+                            esc(monthAttendance.present + " present · " +
+                                monthAttendance.absent + " absent · " +
+                                monthAttendance.leave + " leave"))
+                        : ""}
+                    ${monthAttendance && monthAttendance.days
+                        ? kv("Monthly attendance", esc(monthAttendance.percentage + "% of " + monthAttendance.days + " marked days"))
+                        : ""}
                 </div>
 
                 <p class="sub-text mt-2 mb-0">
-                    This displays the latest attendance record available in the attendance module.
+                    Attendance is saved day by day (Pakistan time).
                 </p>
             `)}
 

@@ -32,7 +32,7 @@
 
     const canEdit = () => ["Administrator", "Owner / Principal"].indexOf(window.AppConfig.role) !== -1;
     function ago(ts) {
-        return new Date(ts).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+        return window.PKTime.format(new Date(ts), { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
     }
 
     function html() {

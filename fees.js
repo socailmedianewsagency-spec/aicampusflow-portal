@@ -35,15 +35,39 @@
     }
 
     function nowText() {
-        return new Date().toLocaleString(
-            "en-PK",
+        return window.PKTime.format(
+            new Date(),
             {
                 day: "numeric",
                 month: "short",
                 hour: "2-digit",
                 minute: "2-digit"
-            }
+            },
+            "en-PK"
         );
+    }
+
+    // ---------- Month-aware due date wording ----------
+
+    // "1 January 2027" — the next fee due date in Pakistan time.
+    function nextDueText() {
+        return window.PKTime.format(
+            window.PKTime.nextDueKey(),
+            { day: "numeric", month: "long", year: "numeric" },
+            "en-GB"
+        );
+    }
+
+    // How far the next due date is from today: "kal", "aaj" or "N din baad".
+    function dueWhenText() {
+        const today = window.PKTime.todayKey();
+        const due = window.PKTime.nextDueKey();
+        if (due === today) return "aaj";
+        if (window.PKTime.addDays(today, 1) === due) return "kal";
+        let n = 0;
+        let d = today;
+        while (d < due && n < 40) { d = window.PKTime.addDays(d, 1); n++; }
+        return n + " din baad";
     }
 
     function validPhone(phone) {
@@ -114,12 +138,12 @@
     const fallbackSteps = {
 
         pre: {
-            day: 30,
+            day: "last",
             title: "Pre-due Reminder",
-            label: "30 tareekh (pre-due)",
+            label: "Mahine ka aakhri din (pre-due)",
 
             text: s =>
-                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki is mahine ki fee ${rs(monthlyFee(s.cls))} kal (1 tareekh) due hai. Barah-e-meharbani waqt par ada kar dein. Shukriya.`
+                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki agle mahine ki fee ${rs(monthlyFee(s.cls))} ${dueWhenText()} (${nextDueText()}) due hai. Barah-e-meharbani waqt par ada kar dein. Shukriya.`
         },
 
         due: {
@@ -230,12 +254,16 @@
                 amount: monthlyFee(student.cls)
                     .toLocaleString("en-PK"),
 
-                class: student.cls || ""
+                class: student.cls || "",
+
+                due: nextDueText(),
+
+                month: window.PKTime.monthLabel()
 
             };
 
             return String(rule.msg).replace(
-                /\{(student|father|amount|class)\}/gi,
+                /\{(student|father|amount|class|due|month)\}/gi,
 
                 function (_, token) {
 
@@ -273,9 +301,9 @@
                 st.enabled ? "" : "sched-card-disabled"
             }">
 
-                <div class="sched-day">
-                    ${esc(st.day)}
-                    <small>tareekh</small>
+                <div class="sched-day" title="${esc(window.PKTime.monthLabel())}">
+                    ${esc(window.PKTime.resolveMonthDay(st.day))}
+                    <small>${String(st.day) === "last" ? "aakhri din" : "tareekh"}</small>
                 </div>
 
                 <div class="sched-body">
@@ -364,7 +392,7 @@
                 <div>
                     <span>Total Expected</span>
                     <h3 id="feeTotal">Rs. 0</h3>
-                    <small>Due date: har mahine ki 1 tareekh</small>
+                    <small>Agli due date: ${esc(nextDueText())}</small>
                 </div>
 
             </div>

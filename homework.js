@@ -68,13 +68,19 @@
     }
 
     function today() {
-        const date = new Date();
+        return window.PKTime.todayKey();
+    }
 
+    // Exam names follow the running Pakistan month, e.g.
+    // "Monthly Assessment — January 2027".
+    function examOptions() {
+        const month = window.PKTime.monthLabel();
         return [
-            date.getFullYear(),
-            String(date.getMonth() + 1).padStart(2, "0"),
-            String(date.getDate()).padStart(2, "0")
-        ].join("-");
+            "Monthly Assessment — " + month,
+            "Midterm Examination — " + month,
+            "Final Examination — " + month,
+            "Weekly Test"
+        ];
     }
 
     function role() {
@@ -484,15 +490,8 @@
             { cls: "8", subject: "Computer Science", title: "Introduction to Spreadsheets", details: "Create a simple spreadsheet and practise entering formulas.", dueOffset: 5 }
         ];
 
-        const dateOffset = days => {
-            const d = new Date();
-            d.setDate(d.getDate() + days);
-            return [
-                d.getFullYear(),
-                String(d.getMonth() + 1).padStart(2, "0"),
-                String(d.getDate()).padStart(2, "0")
-            ].join("-");
-        };
+        const dateOffset = days =>
+            window.PKTime.addDays(window.PKTime.todayKey(), days);
 
         const samplesByClass = new Map();
         allMasterStudents().forEach(student => {
@@ -584,6 +583,8 @@
 
         let id = 1;
         const seeded = [];
+        // Demo results are dated one week back (Pakistan date).
+        const seedDate = window.PKTime.addDays(window.PKTime.todayKey(), -7);
 
         students.forEach(student => {
             const cls = normalizeClass(student.cls);
@@ -601,12 +602,12 @@
                     className: String(student.cls),
                     section: student.section || "A",
                     subject: subject,
-                    examName: "Monthly Assessment — December 2026",
+                    examName: "Monthly Assessment — " + window.PKTime.monthLabel(seedDate),
                     obtainedMarks: obtained,
                     totalMarks: total,
                     percentage: percentage,
                     grade: gradeFromPercentage(percentage),
-                    date: "2026-12-10",
+                    date: seedDate,
                     teacherUserId: pickTeacherId(cls, subject),
                     teacherName: ""
                 });
@@ -1102,10 +1103,7 @@
                     <div>
                         <label class="form-label" for="resultsExamName">Exam / Assessment</label>
                         <select class="form-select" id="resultsExamName">
-                            <option>Monthly Assessment — December 2026</option>
-                            <option>Midterm Examination — December 2026</option>
-                            <option>Final Examination — December 2026</option>
-                            <option>Weekly Test</option>
+                            ${examOptions().map(name => `<option>${esc(name)}</option>`).join("")}
                         </select>
                     </div>
 

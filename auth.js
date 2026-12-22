@@ -31,11 +31,10 @@
     const SESSION_KEY = "edumanage_session";
     const QA_SESSION_KEY = "edumanage_qa_session";
 
-    // QA mode is enabled only by the exact ?demo=1 query parameter.
-    // This is a UI/testing switch, not a security boundary.
-    const DEMO_MODE = new URLSearchParams(window.location.search).get("demo") === "1";
-    const DEMO_PASSWORD = "12345678";
-    const DEMO_USERNAMES = ["principal", "admin", "teacher", "accountant", "parent"];
+    // No built-in passwords. On a fresh install the school owner sets
+    // the Principal password on the setup screen; every other account
+    // gets its password from Settings → Users & Roles.
+    // (Placeholder until Supabase Auth replaces this local store.)
 
     // ---------- User Store ----------
 
@@ -47,7 +46,7 @@
                 id: 1,
                 name: "Principal",
                 username: "principal",
-                password: "principal123",
+                password: "",
                 phone: "0300-0000001",
                 role: "Owner / Principal"
             },
@@ -56,7 +55,7 @@
                 id: 2,
                 name: "Administrator",
                 username: "admin",
-                password: "admin123",
+                password: "",
                 phone: "0300-0000002",
                 role: "Administrator"
             },
@@ -65,7 +64,7 @@
                 id: 3,
                 name: "Teacher",
                 username: "teacher",
-                password: "teacher123",
+                password: "",
                 phone: "0300-0000003",
                 role: "Teacher",
                 assignedClasses: ["5", "6"]
@@ -75,7 +74,7 @@
                 id: 4,
                 name: "Accountant",
                 username: "accountant",
-                password: "accountant123",
+                password: "",
                 phone: "0300-0000004",
                 role: "Accountant"
             },
@@ -84,7 +83,7 @@
                 id: 5,
                 name: "Parent",
                 username: "parent",
-                password: "parent123",
+                password: "",
                 phone: "0300-0000005",
                 role: "Parent / Student",
                 childId: 1,
@@ -99,9 +98,6 @@
         return String(username || "").trim().toLowerCase();
     }
 
-    function isDemoUsername(username) {
-        return DEMO_USERNAMES.includes(normalizedUsername(username));
-    }
 
     function loadUsers() {
 
@@ -123,99 +119,40 @@
             storedUsers = [];
         }
 
-        // In QA mode, merge all five test accounts into existing data.
-        // The shared QA password is accepted only in demo mode.
-        if (DEMO_MODE) {
-            return ensureDemoUsers(storedUsers);
-        }
-
-        // Preserve the existing first-run behavior outside QA mode.
         return storedUsers.length ? storedUsers : seedUsers();
     }
 
-    function ensureDemoUsers(existingUsers) {
+    // Older builds shipped well-known default passwords such as
+    // "<username>123" or "teacher123". Those are cleared, so the
+    // account needs a password set by the Principal before it can sign in.
+    function clearLegacyDefaultPasswords(list) {
 
-        const mergedUsers = Array.isArray(existingUsers)
-            ? existingUsers.slice()
-            : [];
+        let changed = false;
 
-        const defaults = seedUsers();
+        list.forEach(function (user) {
 
-        let nextId = mergedUsers.reduce((max, user) =>
-            Math.max(max, Number(user.id) || 0), 0
-        );
+            const pw = String(user.password || "");
 
-        defaults.forEach(function (template) {
+            if (!pw) return;
 
-            const username = normalizedUsername(template.username);
+            const name = normalizedUsername(user.username);
+            const roleWord = String(user.role || "")
+                .trim()
+                .split(/[\s/]+/)[0]
+                .toLowerCase();
 
-            const existingIndex = mergedUsers.findIndex(user =>
-                normalizedUsername(user.username) === username
-            );
-
-            if (existingIndex === -1) {
-
-                nextId += 1;
-
-                const newUser = {
-                    ...template,
-                    id: nextId
-                };
-
-                mergedUsers.push(newUser);
-                return;
+            if (pw === name + "123" || (roleWord && pw === roleWord + "123")) {
+                user.password = "";
+                changed = true;
             }
-
-            const existing = mergedUsers[existingIndex];
-            const existingId = Number(existing.id);
-
-            mergedUsers[existingIndex] = {
-                ...template,
-                ...existing,
-                id: Number.isFinite(existingId) && existingId > 0
-                    ? existingId
-                    : ++nextId,
-                name: template.name,
-                username: template.username,
-                password: existing.password || template.password,
-                phone: existing.phone || template.phone,
-                role: template.role
-            };
-
-            // Add required test defaults without erasing existing QA data.
-            const ensured = mergedUsers[existingIndex];
-
-            if (
-                template.role === "Teacher" &&
-                (
-                    !Array.isArray(ensured.assignedClasses) ||
-                    ensured.assignedClasses.length === 0
-                )
-            ) {
-                ensured.assignedClasses = ["5", "6"];
-            }
-
-            if (template.role === "Parent / Student") {
-
-                if (ensured.childId == null) {
-                    ensured.childId = template.childId;
-                }
-
-                if (!ensured.childName) {
-                    ensured.childName = template.childName;
-                }
-
-                if (!ensured.childClass) {
-                    ensured.childClass = template.childClass;
-                }
-            }
-
         });
 
-        return mergedUsers;
+        return changed;
     }
 
     let users = loadUsers();
+
+    const legacyPasswordsCleared = clearLegacyDefaultPasswords(users);
 
     function save() {
 
@@ -325,14 +262,8 @@
                     .trim()
                     .toLowerCase() === normalizedUsername &&
 
-                (
-                    user.password === password ||
-                    (
-                        DEMO_MODE &&
-                        password === DEMO_PASSWORD &&
-                        isDemoUsername(user.username)
-                    )
-                )
+                Boolean(user.password) &&
+                user.password === password
 
             ) || null;
         },
@@ -344,6 +275,16 @@
     };
 
     migrateUserLinks();
+
+    if (legacyPasswordsCleared) save();
+
+    // True until a Principal / Owner account has a password.
+    function needsOwnerSetup() {
+        return !users.some(user =>
+            String(user.role || "") === "Owner / Principal" &&
+            Boolean(user.password)
+        );
+    }
 
     save();
 
@@ -1178,64 +1119,68 @@
                 </option>
             `).join("");
 
-        const demoPills = DEMO_MODE ? `
-            <div class="auth-divider">
-                <span>QA Demo Access · 1-click role fill</span>
-            </div>
+        const principalUser = users.find(user =>
+            String(user.role || "") === "Owner / Principal"
+        ) || null;
 
-            <div class="auth-demo" aria-label="QA demo accounts">
+        // First-run: the school owner creates the Principal login.
+        const setupPanel = `
+            <section id="authSetupPanel" class="auth-panel" hidden>
 
-                <button
-                    type="button"
-                    class="auth-demo-btn"
-                    data-demo-user="principal"
-                >
-                    <i class="bi bi-person-badge"></i>
-                    Principal
-                </button>
+                <div class="auth-setup-intro">
+                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                    <div>
+                        <strong>Set up your school</strong>
+                        <p>
+                            Create the Principal / Owner login. After signing in,
+                            set passwords for other staff in Settings → Users &amp; Roles.
+                        </p>
+                    </div>
+                </div>
 
-                <button
-                    type="button"
-                    class="auth-demo-btn"
-                    data-demo-user="admin"
-                >
-                    <i class="bi bi-person-gear"></i>
-                    Admin
-                </button>
+                <form id="setupForm" novalidate>
 
-                <button
-                    type="button"
-                    class="auth-demo-btn"
-                    data-demo-user="teacher"
-                >
-                    <i class="bi bi-person-workspace"></i>
-                    Teacher
-                </button>
+                    <div class="auth-field">
+                        <label class="form-label" for="suName">Principal name</label>
+                        <input type="text" class="form-control" id="suName"
+                            autocomplete="name" required maxlength="80"
+                            value="${esc(principalUser ? principalUser.name : "")}">
+                    </div>
 
-                <button
-                    type="button"
-                    class="auth-demo-btn"
-                    data-demo-user="accountant"
-                >
-                    <i class="bi bi-calculator"></i>
-                    Accountant
-                </button>
+                    <div class="auth-field">
+                        <label class="form-label" for="suUser">Username</label>
+                        <input type="text" class="form-control" id="suUser"
+                            autocomplete="username" required maxlength="40"
+                            pattern="[A-Za-z0-9._-]{3,40}"
+                            value="${esc(principalUser ? principalUser.username : "")}">
+                        <small class="auth-field-note">3–40 letters, numbers, dot, dash or underscore.</small>
+                    </div>
 
-                <button
-                    type="button"
-                    class="auth-demo-btn"
-                    data-demo-user="parent"
-                >
-                    <i class="bi bi-people"></i>
-                    Parent
-                </button>
+                    <div class="auth-field-grid">
+                        <div class="auth-field">
+                            <label class="form-label" for="suPass">Password</label>
+                            <input type="password" class="form-control" id="suPass"
+                                autocomplete="new-password" required minlength="8">
+                        </div>
+                        <div class="auth-field">
+                            <label class="form-label" for="suPass2">Confirm password</label>
+                            <input type="password" class="form-control" id="suPass2"
+                                autocomplete="new-password" required minlength="8">
+                        </div>
+                    </div>
+                    <small class="auth-field-note">At least 8 characters.</small>
 
-            </div>
+                    <div class="auth-error" id="suError" role="alert" hidden></div>
 
-            <p class="auth-footnote">
-                QA testing only. Demo accounts use the shared test password.
-            </p>
-        ` : "";
+                    <button type="submit" class="primary-btn auth-submit">
+                        <i class="bi bi-check2-circle"></i>
+                        Create Principal account
+                    </button>
+
+                </form>
+
+            </section>
+        `;
 
         const screen = document.createElement("div");
 
@@ -1286,6 +1231,8 @@
                     </button>
 
                 </div>
+
+                ${setupPanel}
 
                 <!-- SIGN IN -->
                 <section id="authSignInPanel" class="auth-panel">
@@ -1658,7 +1605,6 @@
 
                 </section>
 
-                ${demoPills}
 
             </div>
 
@@ -2177,8 +2123,15 @@
 
             if (!user) {
 
+                const known = users.find(item =>
+                    normalizedUsername(item.username) ===
+                    normalizedUsername(username)
+                );
+
                 showLoginError(
-                    "The username or password is incorrect."
+                    known && !known.password
+                        ? "This account does not have a password yet. Ask the Principal to set one in Settings → Users & Roles."
+                        : "The username or password is incorrect."
                 );
 
                 return;
@@ -2190,11 +2143,6 @@
 
             try {
 
-                const isQaDemoLogin =
-                    DEMO_MODE &&
-                    password === DEMO_PASSWORD &&
-                    isDemoUsername(user.username);
-
                 if ($("lgRemember").checked) {
 
                     localStorage.setItem(
@@ -2204,14 +2152,6 @@
 
                     sessionStorage.removeItem(SESSION_KEY);
 
-                    if (isQaDemoLogin) {
-                        localStorage.setItem(QA_SESSION_KEY, "1");
-                    } else {
-                        localStorage.removeItem(QA_SESSION_KEY);
-                    }
-
-                    sessionStorage.removeItem(QA_SESSION_KEY);
-
                 } else {
 
                     sessionStorage.setItem(
@@ -2220,14 +2160,6 @@
                     );
 
                     localStorage.removeItem(SESSION_KEY);
-
-                    if (isQaDemoLogin) {
-                        sessionStorage.setItem(QA_SESSION_KEY, "1");
-                    } else {
-                        sessionStorage.removeItem(QA_SESSION_KEY);
-                    }
-
-                    localStorage.removeItem(QA_SESSION_KEY);
                 }
 
             } catch (error) {}
@@ -2578,41 +2510,83 @@
 
         });
 
-        // ---------- QA-only 1-click Demo Fill ----------
+        // ---------- First-run Principal setup ----------
 
-        if (DEMO_MODE) {
-
-            screen.querySelectorAll("[data-demo-user]")
-                .forEach(function (button) {
-
-                    button.addEventListener("click", function () {
-
-                        const username = normalizedUsername(
-                            button.dataset.demoUser
-                        );
-
-                        const user = window.UserStore.list().find(item =>
-                            normalizedUsername(item.username) === username
-                        );
-
-                        if (!user) {
-                            setTab("signin");
-                            showLoginError(
-                                "This QA demo account is unavailable. Refresh the page and try again."
-                            );
-                            return;
-                        }
-
-                        setTab("signin");
-                        $("lgUser").value = user.username;
-                        $("lgPass").value = DEMO_PASSWORD;
-                        $("lgRemember").checked = false;
-                        loginError.hidden = true;
-                        $("lgNotice").hidden = true;
-                    });
-
-                });
+        function showSetupMode(on) {
+            $("authSetupPanel").hidden = !on;
+            screen.querySelector(".auth-tabs").hidden = on;
+            if (on) {
+                $("authSignInPanel").hidden = true;
+                $("authRegisterPanel").hidden = true;
+            } else {
+                setTab("signin");
+            }
         }
+
+        showSetupMode(needsOwnerSetup());
+
+        $("setupForm").addEventListener("submit", function (event) {
+
+            event.preventDefault();
+
+            const err = $("suError");
+            err.hidden = true;
+
+            const name = $("suName").value.trim().replace(/\s+/g, " ");
+            const username = normalizedUsername($("suUser").value);
+            const pass = $("suPass").value;
+            const pass2 = $("suPass2").value;
+
+            let message = "";
+
+            if (!name) message = "Enter the Principal's name.";
+            else if (!/^[a-z0-9._-]{3,40}$/.test(username)) message = "Choose a username of 3–40 letters, numbers, dot, dash or underscore.";
+            else if (pass.length < 8) message = "The password must be at least 8 characters.";
+            else if (pass !== pass2) message = "The two passwords do not match.";
+            else if (users.some(u =>
+                normalizedUsername(u.username) === username &&
+                String(u.role || "") !== "Owner / Principal"
+            )) message = "This username is already used by another account.";
+
+            if (message) {
+                err.textContent = message;
+                err.hidden = false;
+                return;
+            }
+
+            let owner = users.find(u => String(u.role || "") === "Owner / Principal");
+
+            if (owner) {
+                owner.name = name;
+                owner.username = username;
+                owner.password = pass;
+                save();
+            } else {
+                owner = window.UserStore.add({
+                    name: name,
+                    username: username,
+                    password: pass,
+                    phone: "",
+                    role: "Owner / Principal"
+                });
+            }
+
+            $("suPass").value = "";
+            $("suPass2").value = "";
+
+            try {
+                sessionStorage.setItem(SESSION_KEY, String(owner.id));
+                localStorage.removeItem(SESSION_KEY);
+            } catch (error) {}
+
+            showSetupMode(false);
+
+            enterApp(owner, false);
+
+            if (typeof window.logAudit === "function") {
+                window.logAudit("Login", name + " set up the Principal account", name);
+            }
+        });
 
     }
 
@@ -2791,12 +2765,12 @@
 
         try {
 
+            // Sessions opened through the removed ?demo=1 QA mode are ended.
             const qaSession =
                 sessionStorage.getItem(QA_SESSION_KEY) ||
                 localStorage.getItem(QA_SESSION_KEY);
 
-            // A QA demo login must not remain active after removing ?demo=1.
-            if (!DEMO_MODE && qaSession === "1") {
+            if (qaSession) {
                 sessionStorage.removeItem(SESSION_KEY);
                 localStorage.removeItem(SESSION_KEY);
                 sessionStorage.removeItem(QA_SESSION_KEY);
@@ -2813,9 +2787,19 @@
 
         } catch (error) {}
 
-        const user = uid
+        let user = uid
             ? window.UserStore.byId(uid)
             : null;
+
+        // An account without a password (e.g. a cleared default) cannot
+        // keep a remembered session.
+        if (user && !user.password) {
+            user = null;
+            try {
+                sessionStorage.removeItem(SESSION_KEY);
+                localStorage.removeItem(SESSION_KEY);
+            } catch (error) {}
+        }
 
         if (user) {
 

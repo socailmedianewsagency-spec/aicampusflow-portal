@@ -79,18 +79,52 @@
     let renderRef = null;
     let lastNotice = "";
 
+    // ---------- Day-by-day teacher attendance ----------
+    // Saved per Pakistan date in AttendanceStore.teachers (core.js).
+    // `todayStatus` / `checkIn` on each teacher are filled from today's
+    // record, so a new day starts as "Not marked".
+
+    const tStore = window.AttendanceStore.teachers;
+
+    // One-time: keep the statuses older builds stored on the teacher.
+    if (!tStore.hasAnyDay()) {
+        teachers.forEach(function (t) {
+            if (t.todayStatus && t.todayStatus !== "Not marked") {
+                tStore.mark(t.id, t.todayStatus, t.checkIn);
+            }
+        });
+    }
+
+    function applyTodayAttendance() {
+        const day = tStore.getDay(window.PKTime.todayKey());
+        teachers.forEach(function (t) {
+            const rec = day[String(t.id)];
+            t.todayStatus = rec ? rec.status : "Not marked";
+            t.checkIn = rec ? (rec.checkIn || "-") : "-";
+        });
+    }
+
+    applyTodayAttendance();
+
+    // Read API used by the dashboard and reports.
+    window.getTeachers = function () {
+        applyTodayAttendance();
+        return teachers.map(function (t) { return Object.assign({}, t); });
+    };
+
+    window.getTeacherAttendanceHistory = function (teacherId, from, to) {
+        return tStore.history(teacherId, from, to);
+    };
+
     function badgeClass(status) {
         if (status === "Present") return "approved";
         if (status === "Leave") return "ack";
+        if (status === "Not marked") return "unmarked";
         return "new";
     }
 
     function currentTimeStr() {
-        const now = new Date();
-        return now.toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit"
-        });
+        return window.PKTime.timeText();
     }
 
     function ensureModal() {
@@ -158,6 +192,7 @@
             };
 
             teachers.unshift(newTeacher);
+            tStore.mark(newTeacher.id, "Present", newTeacher.checkIn);
             saveTeachers(teachers);
 
             if (window.logAudit) {
@@ -233,6 +268,7 @@
             '    <option value="Present">Present</option>',
             '    <option value="Absent">Absent</option>',
             '    <option value="Leave">Leave</option>',
+            '    <option value="Not marked">Not marked</option>',
             '  </select>',
 
             '  <button class="primary-btn" id="addTeacherBtn">',
@@ -269,6 +305,9 @@
 
         ensureModal();
 
+        // A new Pakistan day starts clean.
+        applyTodayAttendance();
+
         const searchEl =
             document.getElementById("teacherSearch");
 
@@ -293,7 +332,8 @@
 
             document.getElementById("tAbsent")
                 .textContent = teachers.filter(function (t) {
-                    return t.todayStatus !== "Present";
+                    return t.todayStatus === "Absent" ||
+                        t.todayStatus === "Leave";
                 }).length;
         }
 
@@ -556,6 +596,8 @@
                     newStatus === "Present"
                         ? currentTimeStr()
                         : "-";
+
+                tStore.mark(teacher.id, newStatus, teacher.checkIn);
 
                 saveTeachers(teachers);
 

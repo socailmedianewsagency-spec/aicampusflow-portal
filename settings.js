@@ -143,15 +143,27 @@
 
         });
 
+        // Let open screens (dashboard, notifications) refresh at once.
+        try {
+            window.dispatchEvent(new CustomEvent("aicampusflow:audit", {
+                detail: { module: module, action: action }
+            }));
+        } catch (error) {}
+
     };
 
     // ---------- Reminder Rules ----------
 
-    window.ReminderRules = window.ReminderRules || [
+    // `day` is a day of the month (1-31) or "last" for the month's
+    // real last day (28/29 Feb, 30 or 31). Days past the end of a short
+    // month run on its last day (see PKTime.resolveMonthDay).
+    const REMINDER_RULES_KEY = "edumanage_reminder_rules";
+
+    const defaultReminderRules = [
 
         {
             id: 1,
-            day: 30,
+            day: "last",
             label: "Pre-due reminder",
             onlyUnpaid: true,
             enabled: true,
@@ -177,6 +189,46 @@
         }
 
     ];
+
+    function normalizeRuleDay(day, id, legacy) {
+        if (String(day).toLowerCase() === "last") return "last";
+        const n = Math.round(Number(day));
+        if (!n) return id === 1 ? "last" : 1;
+        // Older builds used a fixed 30 for the pre-due reminder, meaning
+        // "the day before the 1st": that is the month's last day.
+        if (legacy && id === 1 && n === 30) return "last";
+        return Math.min(31, Math.max(1, n));
+    }
+
+    function loadReminderRules() {
+        let saved = null;
+        try {
+            saved = JSON.parse(localStorage.getItem(REMINDER_RULES_KEY) || "null");
+        } catch (error) {}
+
+        const fromStorage = Array.isArray(saved) && saved.length;
+        const source = fromStorage
+            ? saved
+            : (Array.isArray(window.ReminderRules) ? window.ReminderRules : defaultReminderRules);
+
+        return defaultReminderRules.map(base => {
+            const found = source.find(r => Number(r.id) === base.id) || {};
+            const rule = Object.assign({}, base, found);
+            rule.day = normalizeRuleDay(rule.day, base.id, !fromStorage);
+            return rule;
+        });
+    }
+
+    window.ReminderRules = loadReminderRules();
+
+    window.saveReminderRules = function () {
+        try {
+            localStorage.setItem(REMINDER_RULES_KEY, JSON.stringify(window.ReminderRules));
+            return true;
+        } catch (error) {
+            return false;
+        }
+    };
 
     // ==================================================
     // TEACHER ASSIGNMENT STORE
@@ -557,12 +609,12 @@
 
         if (Number.isNaN(date.getTime())) return "";
 
-        return date.toLocaleDateString(
-            "en-GB",
+        return window.PKTime.format(
+            date,
             { day: "2-digit", month: "short" }
-        ) + ", " + date.toLocaleTimeString(
-            "en-GB",
-            { hour: "2-digit", minute: "2-digit" }
+        ) + ", " + window.PKTime.format(
+            date,
+            { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
         );
     }
 
@@ -1896,7 +1948,12 @@
                             <strong>${esc(user.name)}</strong>
                         </td>
 
-                        <td>${esc(user.username)}</td>
+                        <td>
+                            ${esc(user.username)}
+                            ${user.password
+                                ? ""
+                                : `<span class="status-badge new" title="Edit this user to set a password">No password</span>`}
+                        </td>
 
                         <td>${esc(user.phone || "—")}</td>
 
@@ -2758,14 +2815,22 @@
 
                                         Monthly day
 
-                                        <input
-                                            type="number"
-                                            min="1"
-                                            max="31"
+                                        <select
                                             class="st-day"
                                             data-rule-day="${rule.id}"
-                                            value="${Number(rule.day)}"
+                                            aria-label="Day of the month for ${esc(rule.label)}"
                                         >
+                                            <option value="last" ${rule.day === "last" ? "selected" : ""}>
+                                                Last day of month
+                                            </option>
+                                            ${Array.from({ length: 31 }, (_, i) => i + 1).map(d => `
+                                                <option value="${d}" ${Number(rule.day) === d ? "selected" : ""}>${d}</option>
+                                            `).join("")}
+                                        </select>
+
+                                        <span class="st-day-note">
+                                            This month: ${window.PKTime.resolveMonthDay(rule.day)} ${esc(window.PKTime.monthLabel())}
+                                        </span>
 
                                     </div>
 
@@ -2836,16 +2901,13 @@
 
                 rules.forEach(rule => {
 
-                    const day = Number(
-                        body.querySelector(
-                            `[data-rule-day="${rule.id}"]`
-                        ).value
-                    );
+                    const picked = body.querySelector(
+                        `[data-rule-day="${rule.id}"]`
+                    ).value;
 
-                    rule.day = Math.min(
-                        31,
-                        Math.max(1, day || rule.day)
-                    );
+                    rule.day = picked === "last"
+                        ? "last"
+                        : Math.min(31, Math.max(1, Number(picked) || 1));
 
                     rule.enabled = body.querySelector(
                         `[data-rule-enabled="${rule.id}"]`
@@ -2860,6 +2922,8 @@
                     ).value.trim();
 
                 });
+
+                window.saveReminderRules();
 
                 window.logAudit(
                     "Settings",

@@ -8,7 +8,7 @@
     let chat = [];
 
     function esc(t) { const d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
-    function today() { return new Date().toLocaleDateString("en-CA"); }
+    function today() { return window.PKTime.todayKey(); }
     function role() { return window.AppConfig.role || ""; }
 
     function localAnswer(q) {

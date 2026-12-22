@@ -5,84 +5,46 @@
 
     window.Pages = window.Pages || {};
 
-    const ATTENDANCE_KEY = "edumanage_attendance_records";
+    // Attendance is stored day by day in Pakistan time through
+    // window.AttendanceStore (core.js). `records` holds the statuses
+    // of the day currently open on the page (`viewDate`).
+
+    const store = window.AttendanceStore.students;
+    const PK = window.PKTime;
 
     const records = {};
     const recordDates = {};
+
+    let viewDate = PK.todayKey();
 
     // ---------- Load Stored Attendance ----------
 
     function refreshAttendanceFromStorage() {
 
-        try {
+        Object.keys(records).forEach(id => { delete records[id]; });
+        Object.keys(recordDates).forEach(id => { delete recordDates[id]; });
 
-            const stored = JSON.parse(
-                localStorage.getItem(ATTENDANCE_KEY) || "{}"
-            );
+        const day = store.getDay(viewDate);
 
-            if (
-                !stored ||
-                typeof stored !== "object"
-            ) {
-                return;
-            }
-
-            Object.keys(stored).forEach(id => {
-
-                const row = stored[id];
-
-                if (typeof row === "string") {
-
-                    records[id] = row;
-
-                } else if (row && typeof row === "object") {
-
-                    records[id] = row.status || "Present";
-
-                    recordDates[id] =
-                        row.date ||
-                        new Date().toISOString().slice(0, 10);
-                }
-
-            });
-
-        } catch (error) {}
-
+        Object.keys(day).forEach(id => {
+            records[id] = day[id];
+            recordDates[id] = viewDate;
+        });
     }
 
     // ---------- Save Attendance ----------
 
     function persistAttendance() {
 
-        const snapshot = {};
-
         Object.keys(records).forEach(id => {
-
-            snapshot[id] = {
-
-                status: records[id],
-
-                date:
-                    recordDates[id] ||
-                    new Date().toISOString().slice(0, 10)
-
-            };
-
+            recordDates[id] = viewDate;
         });
 
-        try {
+        return store.setDay(viewDate, records);
+    }
 
-            localStorage.setItem(
-                ATTENDANCE_KEY,
-                JSON.stringify(snapshot)
-            );
-
-            return true;
-
-        } catch (error) {
-
-            return false;
-        }
+    function isToday() {
+        return viewDate === PK.todayKey();
     }
 
     const attendanceAlerts = [];
@@ -147,14 +109,15 @@
     // ---------- Date ----------
 
     function todayText() {
-        return new Date().toLocaleDateString(
-            "en-PK",
+        return PK.format(
+            viewDate,
             {
                 weekday: "long",
                 day: "numeric",
                 month: "long",
                 year: "numeric"
-            }
+            },
+            "en-PK"
         );
     }
 
@@ -180,6 +143,9 @@
     // ==================================================
 
     function html() {
+
+        // Every visit starts on today's Pakistan date.
+        viewDate = PK.todayKey();
 
         const allowed = scope()
             ? (
@@ -255,10 +221,19 @@
 
         <div class="page-toolbar">
 
-            <div class="date-chip">
-                <i class="bi bi-calendar3"></i>
-                ${todayText()}
-            </div>
+            <label class="date-chip att-date-chip" for="attDate">
+                <i class="bi bi-calendar3" aria-hidden="true"></i>
+                <span id="attDateText">${todayText()}</span>
+                <input
+                    type="date"
+                    id="attDate"
+                    class="att-date-input"
+                    value="${viewDate}"
+                    max="${PK.todayKey()}"
+                    aria-label="Attendance date"
+                >
+                <span class="att-day-state" id="attDayState"></span>
+            </label>
 
             ${
                 restricted
@@ -399,22 +374,45 @@
         const classFilter =
             document.getElementById("attClassFilter");
 
-        // Missing records ke liye default Present.
-        // Existing saved status ko overwrite nahi karna.
+        // Today's unmarked students are shown as Present by default,
+        // but nothing is saved until a teacher marks or saves.
+        // Past days show exactly what was saved.
 
-        allStudents.forEach(function (s) {
+        function applyDefaults() {
 
-            if (!records[s.id]) {
+            if (!isToday() || !canEdit()) return;
 
-                records[s.id] = "Present";
+            allStudents.forEach(function (s) {
 
-                recordDates[s.id] =
-                    new Date().toISOString().slice(0, 10);
+                if (!records[s.id]) {
+                    records[s.id] = "Present";
+                }
+
+            });
+        }
+
+        function updateDayState() {
+
+            const state = document.getElementById("attDayState");
+            const text = document.getElementById("attDateText");
+
+            if (text) text.textContent = todayText();
+
+            if (!state) return;
+
+            if (store.hasDay(viewDate)) {
+                state.textContent = "Saved";
+                state.className = "att-day-state saved";
+            } else if (isToday() && canEdit()) {
+                state.textContent = "Not saved yet";
+                state.className = "att-day-state pending";
+            } else {
+                state.textContent = "No record";
+                state.className = "att-day-state empty";
             }
+        }
 
-        });
-
-        persistAttendance();
+        applyDefaults();
 
         // ---------- Visible Students ----------
 
@@ -842,12 +840,11 @@
 
                 records[student.id] = btn.dataset.status;
 
-                recordDates[student.id] =
-                    new Date().toISOString().slice(0, 10);
-
                 persistAttendance();
 
                 renderRows();
+
+                updateDayState();
 
             });
 
@@ -866,14 +863,13 @@
 
                     records[s.id] = "Present";
 
-                    recordDates[s.id] =
-                        new Date().toISOString().slice(0, 10);
-
                 });
 
                 persistAttendance();
 
                 renderRows();
+
+                updateDayState();
 
             });
 
@@ -892,15 +888,6 @@
 
                 const current = visibleStudents();
 
-                current.forEach(student => {
-
-                    if (!recordDates[student.id]) {
-                        recordDates[student.id] =
-                            new Date().toISOString().slice(0, 10);
-                    }
-
-                });
-
                 if (!persistAttendance()) {
                     const errorPanel = document.getElementById("notifyPanel");
                     if (errorPanel) errorPanel.innerHTML = `
@@ -913,6 +900,8 @@
                     `;
                     return;
                 }
+
+                updateDayState();
 
                 const absent = current.filter(
                     s => records[s.id] === "Absent"
@@ -956,21 +945,24 @@
                     return;
                 }
 
-                const date = new Date().toLocaleDateString(
-                    "en-PK",
+                const date = PK.format(
+                    viewDate,
                     {
                         day: "numeric",
                         month: "short",
                         year: "numeric"
-                    }
+                    },
+                    "en-PK"
                 );
 
-                const dateKey = new Date().toISOString().slice(0, 10);
+                const dateKey = viewDate;
+
+                const dayWord = isToday() ? "aaj " : "";
 
                 absent.forEach(function (s) {
 
                     const message =
-                        `Assalam o Alaikum, aap ke bachay ${s.name} (Class ${s.cls}) aaj ${date} ko school mein ghair hazir hain.`;
+                        `Assalam o Alaikum, aap ke bachay ${s.name} (Class ${s.cls}) ${dayWord}${date} ko school mein ghair hazir hain.`;
 
                     // Same student/date par Save button dobara dabne se
                     // duplicate WhatsApp request na bhejein.
@@ -1085,7 +1077,34 @@
 
             });
 
+        // ---------- Attendance Date (history) ----------
+
+        const dateInput =
+            document.getElementById("attDate");
+
+        if (dateInput) {
+
+            dateInput.addEventListener("change", function () {
+
+                const picked = dateInput.value;
+                const today = PK.todayKey();
+
+                viewDate = PK.isKey(picked) && picked <= today
+                    ? picked
+                    : today;
+
+                dateInput.value = viewDate;
+
+                refreshAttendanceFromStorage();
+                applyDefaults();
+                renderRows();
+                updateDayState();
+            });
+        }
+
         renderRows();
+
+        updateDayState();
 
         renderAlertLog();
 
@@ -1095,9 +1114,10 @@
     // STUDENT PROFILE + REPORTS READ APIs
     // ==================================================
 
-    window.getAttendanceStatus = function (studentId) {
+    // These always answer for today's Pakistan date, whatever day
+    // the attendance page currently has open.
 
-        refreshAttendanceFromStorage();
+    window.getAttendanceStatus = function (studentId) {
 
         const student =
             typeof window.getStudentById === "function"
@@ -1105,13 +1125,11 @@
                 : null;
 
         return student
-            ? (records[student.id] || "Not marked")
+            ? store.status(student.id, PK.todayKey())
             : null;
     };
 
     window.getAttendanceForStudent = function (studentId) {
-
-        refreshAttendanceFromStorage();
 
         const student =
             typeof window.getStudentById === "function"
@@ -1119,6 +1137,8 @@
                 : null;
 
         if (!student) return null;
+
+        const today = PK.todayKey();
 
         return {
 
@@ -1128,17 +1148,21 @@
 
             className: student.cls,
 
-            status: records[student.id] || "Not marked",
+            status: store.status(student.id, today),
 
-            date: recordDates[student.id] ||
-                new Date().toISOString().slice(0, 10)
+            date: today,
+
+            month: store.monthSummary(student.id)
 
         };
     };
 
-    window.getAttendanceRecords = function (studentId) {
+    // Rows for one day (default today). Pass a date "YYYY-MM-DD"
+    // as the second argument to read an older day.
+    window.getAttendanceRecords = function (studentId, day) {
 
-        refreshAttendanceFromStorage();
+        const date = PK.isKey(day) ? day : PK.todayKey();
+        const saved = store.getDay(date);
 
         const rows = (
             typeof window.getStudents === "function"
@@ -1152,10 +1176,9 @@
 
             className: s.cls,
 
-            status: records[s.id] || "Not marked",
+            status: saved[String(s.id)] || "Not marked",
 
-            date: recordDates[s.id] ||
-                new Date().toISOString().slice(0, 10)
+            date: date
 
         }));
 
@@ -1166,9 +1189,16 @@
             );
     };
 
-    window.getAttendanceAlerts = function (studentId) {
+    // Day-by-day history for one student: [{ date, status }], newest first.
+    window.getAttendanceHistory = function (studentId, from, to) {
+        return store.history(studentId, from, to);
+    };
 
-        refreshAttendanceFromStorage();
+    window.getAttendanceMonthSummary = function (studentId, month) {
+        return store.monthSummary(studentId, month);
+    };
+
+    window.getAttendanceAlerts = function (studentId) {
 
         const visibleIds = new Set(
 

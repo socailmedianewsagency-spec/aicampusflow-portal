@@ -91,10 +91,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function karachiDateKey(date) {
-
-        const p = karachiDateParts(date);
-
-        return `${p.year}-${p.month}-${p.day}`;
+        return window.PKTime.todayKey(date);
     }
 
     function updateDateDisplay() {
@@ -233,26 +230,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 attendanceRows = window.getAttendanceRecords() || [];
 
-            } else {
+            } else if (window.AttendanceStore) {
 
-                const raw = JSON.parse(
-                    localStorage.getItem("edumanage_attendance_records") || "{}"
-                );
+                const today = window.PKTime.todayKey();
+                const day = window.AttendanceStore.students.getDay(today);
 
-                attendanceRows = Object.entries(raw).map(([id, value]) => ({
-
+                attendanceRows = Object.keys(day).map(id => ({
                     studentId: Number(id),
-
-                    status:
-                        typeof value === "string"
-                            ? value
-                            : value && value.status,
-
-                    date:
-                        value && typeof value === "object"
-                            ? value.date
-                            : ""
-
+                    status: day[id],
+                    date: today
                 }));
             }
 
@@ -266,16 +252,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const todayKey = karachiDateKey(new Date());
 
-        const utcTodayKey =
-            new Date().toISOString().slice(0, 10);
-
         const attendanceToday = attendanceRows.filter(row => {
 
             const rowDate = String(
                 row.date || row.attendanceDate || ""
             ).slice(0, 10);
 
-            return rowDate === todayKey || rowDate === utcTodayKey;
+            return rowDate === todayKey;
         });
 
         const attendanceByStudent = new Map();
@@ -428,6 +411,21 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // ---------- Recent Activities ----------
+
+    // Any new audit entry (login, save, delete...) refreshes the
+    // dashboard list and notifications straight away, and is saved.
+    window.addEventListener("aicampusflow:audit", function () {
+
+        try {
+            localStorage.setItem(
+                AUDIT_STORAGE_KEY,
+                JSON.stringify((window.AuditLog || []).slice(0, 300))
+            );
+        } catch (error) {}
+
+        renderRecentActivities();
+        renderNotifications();
+    });
 
     function renderRecentActivities() {
 
@@ -1215,11 +1213,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 className: student.cls,
 
-                month: "December 2026",
+                month: window.PKTime.monthLabel(),
 
                 amount: monthlyFeeForClass(student.cls),
 
-                dueDate: "2026-12-01",
+                dueDate: window.PKTime.monthKey() + "-01",
 
                 status:
                     student.fee === "Paid"
@@ -1249,9 +1247,19 @@ document.addEventListener("DOMContentLoaded", function () {
             visibleStudents.map(student => Number(student.id))
         );
 
-        const rows = records.filter(record =>
-            visibleIds.has(Number(record.studentId))
-        );
+        // Each record is the student's fee for the running month, so
+        // the month and due date always follow the Pakistan calendar.
+        const month = window.PKTime.monthLabel();
+        const dueDate = window.PKTime.monthKey() + "-01";
+
+        const rows = records
+            .filter(record =>
+                visibleIds.has(Number(record.studentId))
+            )
+            .map(record => Object.assign({}, record, {
+                month: month,
+                dueDate: dueDate
+            }));
 
         return studentId == null
             ? rows
@@ -1293,7 +1301,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 username: username,
 
-                password: "teacher123",
+                // No default password: the Principal sets one in Settings.
+                password: "",
 
                 phone: phone,
 
@@ -1499,23 +1508,19 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function ensureDemoAttendanceRecords() {
 
-        const key = "edumanage_attendance_records";
+        // First run only: seed today's attendance (Pakistan date) so a new
+        // install has something to show. Never touches existing history.
+        const store = window.AttendanceStore && window.AttendanceStore.students;
+
+        if (!store || store.days().length) return;
+
+        let seeded = false;
 
         try {
-
-            const existing = JSON.parse(
-                localStorage.getItem(key) || "null"
-            );
-
-            if (
-                existing &&
-                typeof existing === "object" &&
-                Object.keys(existing).length
-            ) {
-                return existing;
-            }
-
+            seeded = localStorage.getItem("edumanage_attendance_seeded") === "1";
         } catch (error) {}
+
+        if (seeded) return;
 
         const statuses = [
             "Present",
@@ -1526,38 +1531,17 @@ document.addEventListener("DOMContentLoaded", function () {
             "Leave"
         ];
 
-        const today = new Date()
-            .toISOString()
-            .slice(0, 10);
-
-        const records = {};
+        const day = {};
 
         students.forEach(function (student, index) {
-
-            records[String(student.id)] = {
-
-                status: statuses[index % statuses.length],
-
-                date: today,
-
-                studentId: student.id,
-
-                studentName: student.name,
-
-                className: student.cls
-
-            };
-
+            day[String(student.id)] = statuses[index % statuses.length];
         });
 
-        try {
-            localStorage.setItem(
-                key,
-                JSON.stringify(records)
-            );
-        } catch (error) {}
+        store.setDay(window.PKTime.todayKey(), day);
 
-        return records;
+        try {
+            localStorage.setItem("edumanage_attendance_seeded", "1");
+        } catch (error) {}
     }
 
     // Initialize existing local data adapters once.

@@ -37,14 +37,31 @@
 
     // Demo data. Module level hai, is liye page badalne par bhi yaad rehta hai.
     // child ya cls khali ho to lead "Info baqi" hai.
+    // Inquiry dates are stored as Pakistan dates ("YYYY-MM-DD") and
+    // shown as Today / Yesterday / "N days ago" when the page renders.
+    function dayAgo(n) {
+        return window.PKTime.addDays(window.PKTime.todayKey(), -n);
+    }
+
+    function dateLabel(i) {
+        if (!i.dateKey) return i.date || "";
+        const today = window.PKTime.todayKey();
+        if (i.dateKey === today) return "Today";
+        if (i.dateKey === window.PKTime.addDays(today, -1)) return "Yesterday";
+        for (let n = 2; n <= 6; n++) {
+            if (i.dateKey === window.PKTime.addDays(today, -n)) return n + " days ago";
+        }
+        return window.PKTime.format(i.dateKey, { day: "numeric", month: "short", year: "numeric" });
+    }
+
     const inquiries = [
-        { id: 1, child: "Zara Malik", parent: "Malik Imran", phone: "0300-1112233", cls: "3", source: "Website", status: "New", date: "Today", added: false },
-        { id: 2, child: "Bilal Ahmed", parent: "Ahmed Saleem", phone: "0301-2223344", cls: "6", source: "WhatsApp", status: "Contacted", date: "Today", added: false },
-        { id: 3, child: "Hira Fatima", parent: "Fayyaz Hussain", phone: "0302-3334455", cls: "Prep", source: "Facebook", status: "Visit Scheduled", date: "Yesterday", added: false },
-        { id: 4, child: "Saad Rehman", parent: "Rehman Ali", phone: "0303-4445566", cls: "9", source: "Instagram", status: "New", date: "Yesterday", added: false },
-        { id: 5, child: "Iqra Bibi", parent: "Muhammad Aslam", phone: "0304-5556677", cls: "1", source: "WhatsApp", status: "Admitted", date: "3 days ago", added: false },
-        { id: 6, child: "", parent: "Shafiq Ahmed", phone: "0305-6667788", cls: "", source: "WhatsApp", status: "New", date: "Today", added: false },
-        { id: 7, child: "Areeba Nadeem", parent: "Nadia Bibi", phone: "0306-7778899", cls: "", source: "Instagram", status: "New", date: "Today", added: false }
+        { id: 1, child: "Zara Malik", parent: "Malik Imran", phone: "0300-1112233", cls: "3", source: "Website", status: "New", dateKey: dayAgo(0), added: false },
+        { id: 2, child: "Bilal Ahmed", parent: "Ahmed Saleem", phone: "0301-2223344", cls: "6", source: "WhatsApp", status: "Contacted", dateKey: dayAgo(0), added: false },
+        { id: 3, child: "Hira Fatima", parent: "Fayyaz Hussain", phone: "0302-3334455", cls: "Prep", source: "Facebook", status: "Visit Scheduled", dateKey: dayAgo(1), added: false },
+        { id: 4, child: "Saad Rehman", parent: "Rehman Ali", phone: "0303-4445566", cls: "9", source: "Instagram", status: "New", dateKey: dayAgo(1), added: false },
+        { id: 5, child: "Iqra Bibi", parent: "Muhammad Aslam", phone: "0304-5556677", cls: "1", source: "WhatsApp", status: "Admitted", dateKey: dayAgo(3), added: false },
+        { id: 6, child: "", parent: "Shafiq Ahmed", phone: "0305-6667788", cls: "", source: "WhatsApp", status: "New", dateKey: dayAgo(0), added: false },
+        { id: 7, child: "Areeba Nadeem", parent: "Nadia Bibi", phone: "0306-7778899", cls: "", source: "Instagram", status: "New", dateKey: dayAgo(0), added: false }
     ];
     let nextId = 8;
     let editingId = null;   // modal edit mode mein kis inquiry ko badal rahe hain
@@ -52,7 +69,10 @@
     let lastNotice = "";    // WhatsApp preview ka HTML
 
     // Dashboard / Reports baad mein live data ke liye use karenge
-    window.getInquiries = function () { return inquiries; };
+    window.getInquiries = function () {
+        inquiries.forEach(i => { i.date = dateLabel(i); });
+        return inquiries;
+    };
 
     function isComplete(i) {
         return Boolean(i.child && i.parent && i.cls);
@@ -70,7 +90,9 @@
     }
 
     function isToday(i) {
-        return i.date === "Today" || i.date === "Just now";
+        return i.dateKey
+            ? i.dateKey === window.PKTime.todayKey()
+            : (i.date === "Today" || i.date === "Just now");
     }
 
     function noticeHTML(title, note, message) {
@@ -173,7 +195,7 @@
                         : "";
                 }
             } else {
-                const i = Object.assign({ id: nextId++, status: "New", date: "Just now", added: false }, data);
+                const i = Object.assign({ id: nextId++, status: "New", dateKey: window.PKTime.todayKey(), added: false }, data);
                 inquiries.unshift(i);
                 lastNotice = noticeHTML(
                     "Inquiry register ho gayi.",
@@ -382,7 +404,7 @@
                     <tr>
                         <td>
                             ${childCell}
-                            <div class="sub-text">${esc(i.parent)} &bull; ${esc(i.phone)} &bull; ${esc(i.date)}</div>
+                            <div class="sub-text">${esc(i.parent)} &bull; ${esc(i.phone)} &bull; ${esc(dateLabel(i))}</div>
                             ${incompleteTag}
                         </td>
                         <td>${classCell}</td>
@@ -416,7 +438,7 @@
         // Daily summary: WhatsApp par sirf leads ka zikar
         document.getElementById("sendLeadsBtn").addEventListener("click", function () {
             const todayLeads = inquiries.filter(i => isToday(i) && isComplete(i));
-            const date = new Date().toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" });
+            const date = window.PKTime.format(new Date(), { day: "numeric", month: "short", year: "numeric" }, "en-PK");
 
             if (!todayLeads.length) {
                 lastNotice = noticeHTML("Aaj koi mukammal lead nahi.", "Administration ko message nahi jayega.", "Aaj ki koi mukammal admission lead abhi tak nahi aayi.");
