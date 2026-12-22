@@ -17,7 +17,7 @@
    ========================================================== */
 window.AICF_CONFIG = {
 
-supabaseUrl: "https://kugaozihayatgqjwaqni.supabase.co/rest/v1/",
+supabaseUrl: "https://kugaozihayatgqjwaqni.supabase.co",
 
     supabaseAnonKey: "sb_publishable_XNnDpkztGTLY0-9Fvjs_DQ_o0TFSRHT",
 
