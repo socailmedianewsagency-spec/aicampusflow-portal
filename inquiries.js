@@ -12,6 +12,7 @@
 
     let items = (function () {
         try { const r = localStorage.getItem(KEY); if (r) { const a = JSON.parse(r); if (Array.isArray(a)) return a; } } catch (e) { }
+        if (window.AICF && window.AICF.enabled) return [];
         const m = 60000, now = Date.now();
         return [
             { id: 1, channel: "WhatsApp", type: "Admission", name: "Bilal Ahmed", phone: "0300-1112233", message: "Class 3 mein admission ke liye fee structure bhej dein.", time: now - 12 * m, status: "New" },

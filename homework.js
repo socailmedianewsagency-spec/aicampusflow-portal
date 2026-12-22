@@ -620,6 +620,7 @@
     }
 
     function ensureAcademicDemoSeeds() {
+        if (window.AICF && window.AICF.enabled) return;
         if (homeworkNeedsDemoSeed) seedDemoHomework();
         if (resultsNeedDemoSeed) seedDemoResults();
     }

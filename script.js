@@ -1047,6 +1047,12 @@ document.addEventListener("DOMContentLoaded", function () {
                 return parsed;
             }
 
+            // Cloud mode: the school's real list (even if empty) comes
+            // from Supabase; demo students are never created.
+            if (window.AICF && window.AICF.enabled) {
+                return Array.isArray(parsed) ? parsed : [];
+            }
+
             localStorage.setItem(
                 STUDENTS_KEY,
                 JSON.stringify(seededStudents)
@@ -1088,6 +1094,26 @@ document.addEventListener("DOMContentLoaded", function () {
 
     window.__getAllStudents = function () {
         return students;
+    };
+
+    // New student ids: in cloud mode a time-based id, so two devices
+    // adding students at the same moment never pick the same number.
+    function newStudentId() {
+        if (window.AICF && window.AICF.enabled) {
+            const used = new Set(students.map(s => Number(s.id)));
+            let id = Date.now();
+            while (used.has(id)) id++;
+            return id;
+        }
+        return nextId++;
+    }
+
+    // Adds and saves a student (used by Admissions → Enroll).
+    window.addStudentRecord = function (student) {
+        const record = Object.assign({}, student, { id: newStudentId() });
+        students.unshift(record);
+        persistStudents();
+        return record;
     };
 
     window.getStudents = function () {
@@ -1200,6 +1226,10 @@ document.addEventListener("DOMContentLoaded", function () {
             existing.length
         ) {
             return existing;
+        }
+
+        if (window.AICF && window.AICF.enabled) {
+            return Array.isArray(existing) ? existing : [];
         }
 
         const records = students.map(
@@ -1327,6 +1357,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function ensureDemoTeacherAssignments() {
+
+        if (window.AICF && window.AICF.enabled) return;
 
         const store = window.TeacherAssignmentStore;
 
@@ -1507,6 +1539,8 @@ document.addEventListener("DOMContentLoaded", function () {
     // ---------- Attendance Records ----------
 
     function ensureDemoAttendanceRecords() {
+
+        if (window.AICF && window.AICF.enabled) return;
 
         // First run only: seed today's attendance (Pakistan date) so a new
         // install has something to show. Never touches existing history.
@@ -1985,7 +2019,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const newStudent = {
 
-            id: nextId++,
+            id: newStudentId(),
 
             name: document.getElementById("sName")
                 .value.trim(),
@@ -2015,23 +2049,31 @@ document.addEventListener("DOMContentLoaded", function () {
 
         // Every new student gets a username and password for the
         // student / parent portal, shown once to forward.
-        let login = null;
-
+        // In cloud mode the student row is uploaded first, so the
+        // server can check the class before creating the login.
         if (canManageLogin(newStudent)) {
-            const res = window.AccountManager.createStudentLogin(newStudent);
-            if (res.ok) login = res;
-        }
 
-        if (login) {
-            document.getElementById("studentModal").addEventListener(
-                "hidden.bs.modal",
-                function () {
+            const closed = new Promise(resolve => {
+                document.getElementById("studentModal").addEventListener(
+                    "hidden.bs.modal", resolve, { once: true }
+                );
+            });
+
+            const loginPromise = Promise.resolve(
+                window.AICF && window.AICF.enabled ? window.AICF.flush() : null
+            ).then(() => window.AccountManager.createStudentLogin(newStudent));
+
+            Promise.all([loginPromise, closed]).then(([res]) => {
+                renderStudentRows();
+                if (res && res.ok) {
                     window.AccountManager.showCredentials(
-                        "student", newStudent, login.user, login.password
+                        "student", newStudent, res.user, res.password
                     );
-                },
-                { once: true }
-            );
+                } else if (res && res.message) {
+                    alert(newStudent.name + " was added, but the login could not be created: " +
+                        res.message + " Use the Login button to try again.");
+                }
+            });
         }
 
         if (typeof window.logAudit === "function") {

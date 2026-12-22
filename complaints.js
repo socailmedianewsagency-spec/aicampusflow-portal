@@ -336,6 +336,8 @@
 
         } catch (error) {}
 
+        if (window.AICF && window.AICF.enabled) return [];
+
         return legacySeed.map(
             item => normalizeComplaint({ ...item })
         );

@@ -41,15 +41,16 @@
         }
     }
 
+    // Only harmless options are kept in the browser (on/off, timeout).
+    // The n8n address and its secret live in Supabase Edge Function
+    // secrets; alerts go through the "school-events" function.
     function getConfig() {
-        const appConfig = window.AppConfig || {};
-        const saved = readJSON(CONFIG_STORAGE_KEY, {});
-        const config = Object.assign({}, appConfig.n8n || {}, saved || {});
+        const saved = readJSON(CONFIG_STORAGE_KEY, {}) || {};
+        const app = (window.AppConfig && window.AppConfig.n8n) || {};
+        const config = Object.assign({}, app, saved);
 
         return {
             enabled: config.enabled !== false,
-            webhookUrl: String(config.webhookUrl || "").trim(),
-            secret: String(config.secret || ""),
             timeoutMs: Math.min(
                 Math.max(Number(config.timeoutMs) || 20000, 3000),
                 60000
@@ -57,17 +58,28 @@
         };
     }
 
+    // Remove a webhook URL / secret that older versions saved here.
+    (function scrubOldSecrets() {
+        const saved = readJSON(CONFIG_STORAGE_KEY, null);
+        if (saved && (saved.secret || saved.webhookUrl)) {
+            try {
+                window.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify({
+                    enabled: saved.enabled !== false,
+                    timeoutMs: saved.timeoutMs || 20000
+                }));
+            } catch (error) {}
+        }
+    })();
+
     function setConfig(nextConfig) {
         const current = getConfig();
-        const next = Object.assign({}, current, nextConfig || {});
-
-        next.enabled = Boolean(next.enabled);
-        next.webhookUrl = String(next.webhookUrl || "").trim();
-        next.secret = String(next.secret || "");
-        next.timeoutMs = Math.min(
-            Math.max(Number(next.timeoutMs) || 20000, 3000),
-            60000
-        );
+        const next = {
+            enabled: Boolean(Object.assign({}, current, nextConfig || {}).enabled),
+            timeoutMs: Math.min(
+                Math.max(Number((nextConfig || {}).timeoutMs || current.timeoutMs) || 20000, 3000),
+                60000
+            )
+        };
 
         try {
             window.localStorage.setItem(
@@ -84,9 +96,12 @@
         }
     }
 
+    function cloudReady() {
+        return !!(window.AICF && window.AICF.enabled && typeof window.AICF.invoke === "function");
+    }
+
     function isConfigured() {
-        const config = getConfig();
-        return Boolean(config.enabled && config.webhookUrl);
+        return Boolean(getConfig().enabled && cloudReady());
     }
 
     function getLog() {
@@ -246,84 +261,36 @@
         let result;
 
         try {
-            if (!config.enabled || !config.webhookUrl) {
-                throw new Error(
-                    "Notification service is not configured."
-                );
+            if (!config.enabled) {
+                throw new Error("WhatsApp alerts are switched off in Settings.");
             }
 
-            let serviceUrl;
-
-            try {
-                serviceUrl = new URL(config.webhookUrl);
-            } catch (error) {
+            if (!cloudReady()) {
                 throw new Error(
-                    "Invalid service connection URL."
-                );
-            }
-
-            if (
-                serviceUrl.protocol !== "https:" &&
-                serviceUrl.hostname !== "localhost"
-            ) {
-                throw new Error(
-                    "The service connection must use HTTPS."
+                    "WhatsApp alerts need the school server (connect Supabase in config.js)."
                 );
             }
 
             payload = preparePayload(input);
 
-            const controller = new AbortController();
-
-            const timeoutId = window.setTimeout(
-                function () {
-                    controller.abort();
-                },
-                config.timeoutMs
-            );
-
-            let response;
             let responseData = null;
 
-            try {
-                const headers = {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json"
-                };
+            // Signed-in call to the Edge Function, which checks the user and
+            // forwards to n8n with the server-side secret.
+            const timeout = new Promise((_, reject) => window.setTimeout(
+                () => reject(new Error("The notification service timed out.")),
+                config.timeoutMs
+            ));
 
-                if (config.secret) {
-                    headers.Authorization =
-                        "Bearer " + config.secret;
-                }
+            responseData = await Promise.race([
+                window.AICF.invoke("school-events", payload),
+                timeout
+            ]);
 
-                response = await fetch(
-                    serviceUrl.toString(),
-                    {
-                        method: "POST",
-                        mode: "cors",
-                        credentials: "omit",
-                        cache: "no-store",
-                        headers: headers,
-                        body: JSON.stringify(payload),
-                        signal: controller.signal
-                    }
-                );
-
-                const responseText = await response.text();
-
-                try {
-                    responseData = responseText
-                        ? JSON.parse(responseText)
-                        : null;
-                } catch (error) {
-                    responseData = {
-                        message: responseText
-                    };
-                }
-
-            } finally {
-                window.clearTimeout(timeoutId);
-            }
+            const response = {
+                ok: !!(responseData && responseData.ok),
+                status: (responseData && responseData.httpStatus) || 200
+            };
 
             const responseStatus =
                 responseData &&

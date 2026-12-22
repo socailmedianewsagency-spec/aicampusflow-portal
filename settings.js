@@ -111,6 +111,16 @@
         }
     }
 
+    // Saved school details (synced to Supabase in cloud mode).
+    try {
+        const info = JSON.parse(localStorage.getItem("edumanage_school_info") || "null");
+        if (info && typeof info === "object") {
+            if (info.schoolName) window.AppConfig.schoolName = info.schoolName;
+            if (info.phone != null) window.AppConfig.phone = info.phone;
+            if (info.address != null) window.AppConfig.address = info.address;
+        }
+    } catch (error) {}
+
     if (!window.AppConfig.schoolName) {
         window.AppConfig.schoolName = "AI Campus Flow";
     }
@@ -119,9 +129,10 @@
         window.AppConfig.currentUser = "Administrator";
     }
 
+    // WhatsApp alerts go through the "school-events" Supabase Edge
+    // Function; the n8n address and secret are kept on the server.
     window.AppConfig.n8n = Object.assign({
         enabled: true,
-        webhookUrl: "https://n8n.optisignals.com/webhook/school-events",
         timeoutMs: 20000
     }, window.AppConfig.n8n || {});
 
@@ -1108,6 +1119,58 @@
                 payload.password = password;
             }
 
+            // ---- Cloud mode: accounts live in Supabase Auth ----
+            if (window.AICF && window.AICF.enabled) {
+
+                const saveBtn = document.getElementById("uSaveBtn");
+                saveBtn.disabled = true;
+
+                const request = editing
+                    ? window.AICF.invoke("manage-account", {
+                        action: "update",
+                        profile_id: existing.uuid,
+                        full_name: payload.name,
+                        username: payload.username,
+                        phone: payload.phone,
+                        role: payload.role,
+                        child_local_id: payload.childId != null ? String(payload.childId) : null,
+                        child_name: payload.childName || null,
+                        child_class: payload.childClass || null
+                    }).then(res => password
+                        ? window.AICF.invoke("manage-account", {
+                            action: "set_password",
+                            profile_id: existing.uuid,
+                            password: password
+                        }).then(() => res)
+                        : res)
+                    : window.AICF.invoke("manage-account", {
+                        action: "create",
+                        role: payload.role,
+                        full_name: payload.name,
+                        username: payload.username,
+                        phone: payload.phone,
+                        password: password,
+                        child_local_id: payload.childId != null ? String(payload.childId) : null,
+                        child_name: payload.childName || null,
+                        child_class: payload.childClass || null
+                    });
+
+                request
+                    .then(res => window.AICF.refreshProfiles().then(() => res))
+                    .then(res => {
+                        const savedUser = usersList().find(
+                            user => res && res.profile && user.uuid === res.profile.id
+                        );
+                        if (savedUser) finishUserSave(savedUser);
+                    })
+                    .catch(error => {
+                        alert(error.message || "The account could not be saved.");
+                    })
+                    .finally(() => { saveBtn.disabled = false; });
+
+                return;
+            }
+
             let saved;
 
             if (editing) {
@@ -1147,6 +1210,18 @@
                     "Added " + saved.name + " with the " + saved.role + " role"
                 );
             }
+
+            finishUserSave(saved);
+        });
+
+        function finishUserSave(saved) {
+
+            const editing = editingUserId != null;
+
+            const assigned = Array.from(
+                document.getElementById("uAssignedClasses")
+                    .selectedOptions
+            ).map(option => option.value);
 
             // Create initial class entries for the teacher when required.
 
@@ -1210,7 +1285,7 @@
                 window.__settingsRender();
             }
 
-        });
+        }
 
         // ---------- Open User Modal ----------
 
@@ -1798,6 +1873,14 @@
                         document.getElementById("siAddress")
                             .value.trim();
 
+                    try {
+                        localStorage.setItem("edumanage_school_info", JSON.stringify({
+                            schoolName: config.schoolName,
+                            phone: config.phone,
+                            address: config.address
+                        }));
+                    } catch (error) {}
+
                     window.logAudit(
                         "Settings",
                         "School information updated"
@@ -1805,7 +1888,7 @@
 
                     noticeBox.innerHTML = noticeHTML(
                         "Information saved",
-                        "School contact details have been updated in the current app session."
+                        "School contact details have been saved."
                     );
 
                 });
@@ -2144,6 +2227,28 @@
                             return;
                         }
 
+                        if (window.AICF && window.AICF.enabled) {
+                            window.AICF.invoke("manage-account", {
+                                action: "remove",
+                                profile_id: user.uuid
+                            })
+                                .then(() => window.AICF.refreshProfiles())
+                                .then(() => {
+                                    teacherAssignments = teacherAssignments.filter(
+                                        row => Number(row.teacherId) !== id
+                                    );
+                                    persistAssignments();
+                                    viewUsers();
+                                })
+                                .catch(error => {
+                                    noticeBox.innerHTML = noticeHTML(
+                                        "Could not delete account",
+                                        error.message || "Please try again."
+                                    );
+                                });
+                            return;
+                        }
+
                         window.UserStore.remove(id);
 
                         teacherAssignments =
@@ -2451,35 +2556,17 @@
                         </div>
 
                         <div class="col-12">
-                            <label class="form-label" for="waUrl">
-                                Service connection URL
-                            </label>
-                            <input
-                                class="form-control"
-                                id="waUrl"
-                                type="url"
-                                placeholder="Leave blank to keep the current connection, or enter a new HTTPS URL"
-                                value=""
-                                ${canEdit ? "" : "disabled"}
-                            >
-                            <small class="form-text">
-                                The saved connection address is hidden from this screen.
-                            </small>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label" for="waSecret">
-                                Connection token (optional)
-                            </label>
-                            <input
-                                type="password"
-                                class="form-control"
-                                id="waSecret"
-                                value=""
-                                autocomplete="new-password"
-                                placeholder="Leave blank to keep the current token"
-                                ${canEdit ? "" : "disabled"}
-                            >
+                            <div class="wa-server-note">
+                                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                                <div>
+                                    <strong>${window.AICF && window.AICF.enabled ? "Connected through the secure school server" : "Available after connecting Supabase"}</strong>
+                                    <p>
+                                        Alerts are sent by the AI Campus Flow server (Supabase Edge Function
+                                        <code>school-events</code>) to the WhatsApp automation. The connection
+                                        address and secret are stored on the server only, never in this app.
+                                    </p>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="col-md-6">
@@ -2671,31 +2758,9 @@
 
                     if (!isAdministrator()) return;
 
-                    const enteredUrl =
-                        document.getElementById("waUrl").value.trim();
-
-                    if (
-                        enteredUrl &&
-                        !/^https:\/\//i.test(enteredUrl)
-                    ) {
-                        noticeBox.innerHTML = noticeHTML(
-                            "Invalid connection URL",
-                            "The service connection URL must begin with https://."
-                        );
-                        return;
-                    }
-
                     const ok = bridge.setConfig({
                         enabled:
                             document.getElementById("waEnabled").checked,
-
-                        webhookUrl:
-                            enteredUrl || cfg.webhookUrl,
-
-                        secret:
-                            document.getElementById("waSecret").value ||
-                            cfg.secret ||
-                            "",
 
                         timeoutMs:
                             Math.min(

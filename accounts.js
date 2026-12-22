@@ -21,6 +21,12 @@
     const TEACHER_ROLE = "Teacher";
     const MIN_PASSWORD = 8;
 
+    // Cloud mode: logins are real Supabase Auth users, created and
+    // changed by the "manage-account" Edge Function.
+    function cloud() {
+        return !!(window.AICF && window.AICF.enabled);
+    }
+
     // ---------------- helpers ----------------
 
     function esc(value) {
@@ -196,7 +202,7 @@
         return window.UserStore.add(data);
     }
 
-    function createTeacherLogin(teacher) {
+    function localCreateTeacherLogin(teacher) {
         if (!canManageTeacherLogins()) return { ok: false, message: "Only the Administrator can create teacher logins." };
         const existing = findTeacherLogin(teacher);
         if (existing) return { ok: false, message: "This teacher already has a login." };
@@ -217,6 +223,21 @@
             teacherRecordId: teacher.id
         });
 
+        addTeacherAssignments(user, teacher, classes);
+
+        teacher.userId = user.id;
+        audit("Created login for teacher " + teacher.name + " (" + user.username + ")");
+        return { ok: true, user: user, password: password };
+    }
+
+    function teacherClassList(teacher) {
+        return Array.from(new Set(String(teacher.classes || "")
+            .split(/[,،;]+/)
+            .map(normClass)
+            .filter(Boolean)));
+    }
+
+    function addTeacherAssignments(user, teacher, classes) {
         // Class access for teachers comes from the shared assignment store.
         const store = window.TeacherAssignmentStore;
         if (store && typeof store.add === "function") {
@@ -241,13 +262,9 @@
                 } catch (error) {}
             });
         }
-
-        teacher.userId = user.id;
-        audit("Created login for teacher " + teacher.name + " (" + user.username + ")");
-        return { ok: true, user: user, password: password };
     }
 
-    function createStudentLogin(student) {
+    function localCreateStudentLogin(student) {
         if (!canManageStudentLogin(student)) return { ok: false, message: "You can manage logins only for students of your own classes." };
         if (findStudentLogin(student)) return { ok: false, message: "This student already has a login." };
 
@@ -267,16 +284,90 @@
         return { ok: true, user: user, password: password };
     }
 
-    function setPassword(user, password, label) {
+    function localSetPassword(user, password, label) {
         user.password = password;
         user.passwordUpdatedAt = new Date().toISOString();
         saveUsers();
         audit("Password changed for " + (label || user.name) + " (" + user.username + ")");
     }
 
-    function removeLogin(user, label) {
+    function localRemoveLogin(user, label) {
         window.UserStore.remove(user.id);
         audit("Login removed for " + (label || user.name) + " (" + user.username + ")");
+    }
+
+    // ---------------- actions (Promise in both modes) ----------------
+
+    function findCloudUser(profile) {
+        return users().find(u => profile && u.uuid === profile.id) || null;
+    }
+
+    async function createTeacherLogin(teacher) {
+        if (!cloud()) return localCreateTeacherLogin(teacher);
+        if (!canManageTeacherLogins()) return { ok: false, message: "Only the Administrator can create teacher logins." };
+        if (findTeacherLogin(teacher)) return { ok: false, message: "This teacher already has a login." };
+        try {
+            const res = await window.AICF.invoke("manage-account", {
+                action: "create",
+                role: TEACHER_ROLE,
+                full_name: teacher.name,
+                phone: teacher.phone || "",
+                teacher_record_id: String(teacher.id)
+            });
+            await window.AICF.refreshProfiles();
+            const user = findCloudUser(res.profile);
+            if (!user) return { ok: false, message: "The login was created but could not be loaded. Refresh the page." };
+            addTeacherAssignments(user, teacher, teacherClassList(teacher));
+            teacher.userId = user.id;
+            return { ok: true, user: user, password: res.password };
+        } catch (error) {
+            return { ok: false, message: error.message };
+        }
+    }
+
+    async function createStudentLogin(student) {
+        if (!cloud()) return localCreateStudentLogin(student);
+        if (!canManageStudentLogin(student)) return { ok: false, message: "You can manage logins only for students of your own classes." };
+        if (findStudentLogin(student)) return { ok: false, message: "This student already has a login." };
+        try {
+            const res = await window.AICF.invoke("manage-account", {
+                action: "create",
+                role: STUDENT_ROLE,
+                full_name: student.father ? student.father + " (" + student.name + ")" : student.name,
+                username: generateUsername(student.name, "student"),
+                phone: student.phone || "",
+                child_local_id: String(student.id),
+                child_name: student.name,
+                child_class: String(student.cls || "")
+            });
+            await window.AICF.refreshProfiles();
+            const user = findCloudUser(res.profile);
+            if (!user) return { ok: false, message: "The login was created but could not be loaded. Refresh the page." };
+            return { ok: true, user: user, password: res.password };
+        } catch (error) {
+            return { ok: false, message: error.message };
+        }
+    }
+
+    // password empty → a new one is generated. Resolves to the password.
+    async function changePassword(user, password, label) {
+        const pw = password || generatePassword();
+        if (!cloud()) {
+            localSetPassword(user, pw, label);
+            return pw;
+        }
+        const res = await window.AICF.invoke("manage-account", {
+            action: "set_password",
+            profile_id: user.uuid,
+            password: password || undefined
+        });
+        return res.password;
+    }
+
+    async function removeLogin(user, label) {
+        if (!cloud()) return localRemoveLogin(user, label);
+        await window.AICF.invoke("manage-account", { action: "remove", profile_id: user.uuid });
+        await window.AICF.refreshProfiles();
     }
 
     // ---------------- modal shell ----------------
@@ -481,45 +572,63 @@
                     </button>
                 </div>`);
 
-            body.onclick = function (event) {
+            function busy(on) {
+                body.querySelectorAll("button, input").forEach(el => { el.disabled = on; });
+                body.classList.toggle("acct-busy", on);
+            }
+
+            body.onclick = async function (event) {
                 const btn = event.target.closest("[data-acct]");
-                if (!btn) return;
+                if (!btn || btn.disabled) return;
                 const action = btn.dataset.acct;
                 const current = findLogin();
 
-                if (action === "create") {
-                    const res = isTeacher ? createTeacherLogin(record) : createStudentLogin(record);
-                    if (!res.ok) return render(res.message);
-                    if (isTeacher && typeof window.saveTeacherDirectory === "function") window.saveTeacherDirectory();
-                    changed();
-                    credentials(res.user, res.password);
-                } else if (action === "reset" && current) {
-                    const pw = generatePassword();
-                    setPassword(current, pw, record.name);
-                    changed();
-                    credentials(current, pw);
-                } else if (action === "custom") {
+                if (action === "custom") {
                     const form = body.querySelector("#acctCustom");
                     form.hidden = !form.hidden;
                     if (!form.hidden) body.querySelector("#acctNewPass").focus();
-                } else if (action === "remove") {
+                    return;
+                }
+                if (action === "remove") {
                     body.querySelector("#acctConfirm").hidden = false;
-                } else if (action === "remove-no") {
+                    return;
+                }
+                if (action === "remove-no") {
                     body.querySelector("#acctConfirm").hidden = true;
-                } else if (action === "remove-yes" && current) {
-                    removeLogin(current, record.name);
-                    if (isTeacher && record.userId != null) {
-                        delete record.userId;
-                        if (typeof window.saveTeacherDirectory === "function") window.saveTeacherDirectory();
+                    return;
+                }
+
+                busy(true);
+                try {
+                    if (action === "create") {
+                        const res = isTeacher ? await createTeacherLogin(record) : await createStudentLogin(record);
+                        if (!res.ok) return render(res.message);
+                        if (isTeacher && typeof window.saveTeacherDirectory === "function") window.saveTeacherDirectory();
+                        changed();
+                        credentials(res.user, res.password);
+                    } else if (action === "reset" && current) {
+                        const pw = await changePassword(current, "", record.name);
+                        changed();
+                        credentials(current, pw);
+                    } else if (action === "remove-yes" && current) {
+                        await removeLogin(current, record.name);
+                        if (isTeacher && record.userId != null) {
+                            delete record.userId;
+                            if (typeof window.saveTeacherDirectory === "function") window.saveTeacherDirectory();
+                        }
+                        changed();
+                        render("Login removed.");
                     }
-                    changed();
-                    render("Login removed.");
+                } catch (error) {
+                    render(error.message || "Something went wrong. Please try again.");
+                } finally {
+                    if (document.body.contains(btn)) busy(false);
                 }
             };
 
             const custom = body.querySelector("#acctCustom");
             if (custom) {
-                custom.onsubmit = function (event) {
+                custom.onsubmit = async function (event) {
                     event.preventDefault();
                     const current = findLogin();
                     const pw = body.querySelector("#acctNewPass").value;
@@ -530,9 +639,16 @@
                         return;
                     }
                     if (!current) return render();
-                    setPassword(current, pw, record.name);
-                    changed();
-                    credentials(current, pw);
+                    busy(true);
+                    try {
+                        const saved = await changePassword(current, pw, record.name);
+                        changed();
+                        credentials(current, saved);
+                    } catch (error) {
+                        err.textContent = error.message || "The password could not be saved.";
+                        err.hidden = false;
+                        busy(false);
+                    }
                 };
             }
         }

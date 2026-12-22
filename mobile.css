@@ -194,3 +194,8 @@
     table.m-cards td[data-label="Actions"]{display:flex !important;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap;}
     .cred-list code{font-size:15px;}
 }
+
+@media (max-width:768px){
+    .aicf-toast{bottom:calc(var(--bottom-nav-h) + 14px + var(--safe-bottom));}
+    .aicf-sync{width:30px;height:30px;font-size:15px;}
+}

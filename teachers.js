@@ -66,6 +66,8 @@
             const saved = localStorage.getItem(STORAGE_KEY);
             if (saved) return JSON.parse(saved);
         } catch (e) {}
+        // Cloud mode: no demo staff for a real school.
+        if (window.AICF && window.AICF.enabled) return [];
         return defaultTeachers.slice();
     }
 
@@ -96,8 +98,9 @@
 
     const tStore = window.AttendanceStore.teachers;
 
-    // One-time: keep the statuses older builds stored on the teacher.
-    if (!tStore.hasAnyDay()) {
+    // One-time (local mode only): keep the statuses older builds stored
+    // on the teacher. In cloud mode the history comes from Supabase.
+    if (!(window.AICF && window.AICF.enabled) && !tStore.hasAnyDay()) {
         teachers.forEach(function (t) {
             if (t.todayStatus && t.todayStatus !== "Not marked") {
                 tStore.mark(t.id, t.todayStatus, t.checkIn);
@@ -204,12 +207,11 @@
             teachers.unshift(newTeacher);
             tStore.mark(newTeacher.id, "Present", newTeacher.checkIn);
 
-            // Every new teacher gets a username and password right away.
-            let login = null;
-            if (canManageLogins()) {
-                const res = window.AccountManager.createTeacherLogin(newTeacher);
-                if (res.ok) login = res;
-            }
+            // Every new teacher gets a username and password right away
+            // (in cloud mode through the manage-account Edge Function).
+            const loginPromise = canManageLogins()
+                ? Promise.resolve(window.AccountManager.createTeacherLogin(newTeacher))
+                : null;
 
             saveTeachers(teachers);
 
@@ -238,12 +240,28 @@
 
             const teacherModalEl = document.getElementById("teacherModal");
 
-            if (login) {
-                teacherModalEl.addEventListener("hidden.bs.modal", function () {
-                    window.AccountManager.showCredentials(
-                        "teacher", newTeacher, login.user, login.password
-                    );
-                }, { once: true });
+            if (loginPromise) {
+                const closed = new Promise(function (resolve) {
+                    teacherModalEl.addEventListener("hidden.bs.modal", resolve, { once: true });
+                });
+
+                Promise.all([loginPromise, closed]).then(function (out) {
+                    const res = out[0];
+                    saveTeachers(teachers);   // keeps the teacher ↔ login link
+                    if (renderRef) renderRef();
+                    if (res && res.ok) {
+                        window.AccountManager.showCredentials(
+                            "teacher", newTeacher, res.user, res.password
+                        );
+                    } else if (res && res.message) {
+                        lastNotice =
+                            '<div class="content-card notify-card"><div class="notify-head">' +
+                            '<i class="bi bi-exclamation-triangle-fill"></i><strong>' +
+                            esc(newTeacher.name) + ' was added, but the login could not be created: ' +
+                            esc(res.message) + ' Use the Login button to try again.</strong></div></div>';
+                        if (renderRef) renderRef();
+                    }
+                });
             }
 
             bootstrap.Modal

@@ -29,6 +29,11 @@
 
     const USERS_KEY = "edumanage_users";
     const SESSION_KEY = "edumanage_session";
+
+    // Cloud mode (Supabase configured in config.js): real Supabase Auth,
+    // the user list is a read-only cache of the school's profiles and
+    // no password is kept in the browser.
+    const CLOUD = !!(window.AICF && window.AICF.enabled);
     const QA_SESSION_KEY = "edumanage_qa_session";
 
     // No built-in passwords. On a fresh install the school owner sets
@@ -119,6 +124,8 @@
             storedUsers = [];
         }
 
+        if (CLOUD) return storedUsers;
+
         return storedUsers.length ? storedUsers : seedUsers();
     }
 
@@ -152,7 +159,7 @@
 
     let users = loadUsers();
 
-    const legacyPasswordsCleared = clearLegacyDefaultPasswords(users);
+    const legacyPasswordsCleared = CLOUD ? false : clearLegacyDefaultPasswords(users);
 
     function save() {
 
@@ -169,6 +176,8 @@
     // Migrate existing users to the current student-link fields.
 
     function migrateUserLinks() {
+
+        if (CLOUD) return;
 
         let changed = false;
 
@@ -270,9 +279,23 @@
 
         byId: function (id) {
             return users.find(user => user.id === id) || null;
+        },
+
+        // Cloud mode: supabase-sync.js swaps in the school's profiles.
+        _replaceFromCloud: function (list) {
+            if (Array.isArray(list)) users = list;
         }
 
     };
+
+    if (CLOUD) {
+        // Accounts are created by the manage-account Edge Function;
+        // a local add would create a login that cannot sign in.
+        window.UserStore.add = function () {
+            console.warn("[Auth] In cloud mode accounts are created through AccountManager / Settings.");
+            return null;
+        };
+    }
 
     migrateUserLinks();
 
@@ -280,6 +303,7 @@
 
     // True until a Principal / Owner account has a password.
     function needsOwnerSetup() {
+        if (CLOUD) return false;
         return !users.some(user =>
             String(user.role || "") === "Owner / Principal" &&
             Boolean(user.password)
@@ -1153,13 +1177,38 @@
                     <div>
                         <strong>Set up your school</strong>
                         <p>
-                            Create the Principal / Owner login. After signing in,
-                            set passwords for other staff in Settings → Users &amp; Roles.
+                            ${CLOUD
+                                ? "Create your school and the Principal / Owner login. Staff and student logins are then made from the app."
+                                : "Create the Principal / Owner login. After signing in, set passwords for other staff in Settings → Users &amp; Roles."}
                         </p>
                     </div>
                 </div>
 
                 <form id="setupForm" novalidate>
+
+                    ${CLOUD ? `
+                    <div class="auth-field">
+                        <label class="form-label" for="suSchool">School name</label>
+                        <input type="text" class="form-control" id="suSchool"
+                            autocomplete="organization" required maxlength="120"
+                            placeholder="e.g. Sir Syed Model School">
+                    </div>
+
+                    <div class="auth-field">
+                        <label class="form-label" for="suCode">School code</label>
+                        <input type="text" class="form-control" id="suCode"
+                            required maxlength="40" pattern="[a-z0-9][a-z0-9-]{1,38}[a-z0-9]"
+                            placeholder="e.g. sirsyed" autocapitalize="none" spellcheck="false">
+                        <small class="auth-field-note">Lowercase letters, numbers and dashes. Staff use it to sign in; it can also be your address: <span id="suCodePreview">code</span>.${esc(window.AICF_CONFIG.appDomain || "aicampusflow.com")}</small>
+                    </div>
+
+                    <div class="auth-field">
+                        <label class="form-label" for="suEmail">Principal's email</label>
+                        <input type="email" class="form-control" id="suEmail"
+                            autocomplete="email" required maxlength="120">
+                        <small class="auth-field-note">The Principal signs in with this email.</small>
+                    </div>
+                    ` : ""}
 
                     <div class="auth-field">
                         <label class="form-label" for="suName">Principal name</label>
@@ -1168,7 +1217,7 @@
                             value="${esc(principalUser ? principalUser.name : "")}">
                     </div>
 
-                    <div class="auth-field">
+                    <div class="auth-field" ${CLOUD ? "hidden" : ""}>
                         <label class="form-label" for="suUser">Username</label>
                         <input type="text" class="form-control" id="suUser"
                             autocomplete="username" required maxlength="40"
@@ -1195,7 +1244,7 @@
 
                     <button type="submit" class="primary-btn auth-submit">
                         <i class="bi bi-check2-circle"></i>
-                        Create Principal account
+                        ${CLOUD ? "Create school" : "Create Principal account"}
                     </button>
 
                 </form>
@@ -1231,10 +1280,27 @@
 
                 ${setupPanel}
 
+                ${CLOUD ? `
+                <p class="auth-switch" id="authSetupBack" hidden>
+                    Already registered?
+                    <button type="button" class="auth-link-btn" id="authShowSignIn">Sign in</button>
+                </p>` : ""}
+
                 <!-- SIGN IN -->
                 <section id="authSignInPanel" class="auth-panel">
 
                     <form id="loginForm" novalidate>
+
+                        ${CLOUD ? `
+                        <div class="auth-field" id="lgSchoolField">
+                            <label class="form-label" for="lgSchool">School code</label>
+                            <input type="text" class="form-control" id="lgSchool"
+                                autocomplete="organization" autocapitalize="none" spellcheck="false"
+                                placeholder="e.g. sirsyed" maxlength="40"
+                                value="${esc(window.AICF.rememberedSchoolCode())}">
+                            <small class="auth-field-note" id="lgSchoolName"></small>
+                        </div>
+                        ` : ""}
 
                         <div class="auth-field">
 
@@ -1335,6 +1401,12 @@
                         </button>
 
                     </form>
+
+                    ${CLOUD ? `
+                    <p class="auth-switch">
+                        New school?
+                        <button type="button" class="auth-link-btn" id="authShowSetup">Create a school account</button>
+                    </p>` : ""}
 
                 </section>
 
@@ -1654,6 +1726,38 @@
                 return;
             }
 
+            if (CLOUD) {
+
+                const school = $("lgSchool") ? $("lgSchool").value.trim().toLowerCase() : "";
+
+                if (username.indexOf("@") < 0 && !school) {
+                    showLoginError("Enter your school code, or sign in with your email.");
+                    return;
+                }
+
+                const button = loginForm.querySelector("button[type=submit]");
+                button.disabled = true;
+                loginError.hidden = true;
+                $("lgNotice").textContent = "Signing in and loading your school…";
+                $("lgNotice").hidden = false;
+
+                window.AICF.signIn(username, password, school).then(function (res) {
+                    if (!res.ok) {
+                        button.disabled = false;
+                        $("lgNotice").hidden = true;
+                        showLoginError(res.message);
+                        return;
+                    }
+                    if (typeof window.logAudit === "function") {
+                        window.logAudit("Login", res.user.name + " signed in", res.user.name);
+                    }
+                    // Data is now in place: reload so every module reads it.
+                    window.location.reload();
+                });
+
+                return;
+            }
+
             const user =
                 window.UserStore.find(username, password);
 
@@ -1762,6 +1866,60 @@
 
         showSetupMode(needsOwnerSetup());
 
+        if (CLOUD) {
+
+            const back = $("authSetupBack");
+
+            const toggleBack = () => {
+                if (back) back.hidden = $("authSetupPanel").hidden;
+            };
+
+            $("authShowSetup").addEventListener("click", function () {
+                showSetupMode(true);
+                toggleBack();
+                $("suSchool").focus();
+            });
+
+            $("authShowSignIn").addEventListener("click", function () {
+                showSetupMode(false);
+                toggleBack();
+            });
+
+            $("suCode").addEventListener("input", function () {
+                this.value = this.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
+                $("suCodePreview").textContent = this.value || "code";
+            });
+
+            // School name under the school code, so users see they are
+            // signing in to the right school.
+            const schoolInput = $("lgSchool");
+            let lookupTimer = null;
+            const lookup = () => {
+                const code = schoolInput.value.trim().toLowerCase();
+                const out = $("lgSchoolName");
+                if (!code) { out.textContent = ""; return; }
+                window.AICF.schoolPublic(code).then(function (school) {
+                    if (schoolInput.value.trim().toLowerCase() !== code) return;
+                    out.textContent = school ? "✓ " + school.name : "No school found with this code.";
+                    out.dataset.ok = school ? "1" : "0";
+                });
+            };
+            schoolInput.addEventListener("input", function () {
+                clearTimeout(lookupTimer);
+                lookupTimer = setTimeout(lookup, 400);
+            });
+            if (schoolInput.value) lookup();
+
+            // A school subdomain fills the code; the field can be hidden.
+            if (window.AICF.schoolCodeFromHost()) {
+                $("lgSchoolField").hidden = true;
+            }
+
+            // Supabase keeps the session itself.
+            const remember = $("lgRemember");
+            if (remember && remember.closest("label")) remember.closest("label").hidden = true;
+        }
+
         $("setupForm").addEventListener("submit", function (event) {
 
             event.preventDefault();
@@ -1773,6 +1931,59 @@
             const username = normalizedUsername($("suUser").value);
             const pass = $("suPass").value;
             const pass2 = $("suPass2").value;
+
+            if (CLOUD) {
+
+                const schoolName = $("suSchool").value.trim().replace(/\s+/g, " ");
+                const code = $("suCode").value.trim().toLowerCase();
+                const email = $("suEmail").value.trim();
+                let msg = "";
+
+                if (schoolName.length < 2) msg = "Enter the school's name.";
+                else if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(code)) msg = "School code: 3–40 lowercase letters, numbers or dashes.";
+                else if (!name) msg = "Enter the Principal's name.";
+                else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) msg = "Enter a valid email address.";
+                else if (pass.length < 8) msg = "The password must be at least 8 characters.";
+                else if (pass !== pass2) msg = "The two passwords do not match.";
+
+                if (msg) {
+                    err.textContent = msg;
+                    err.hidden = false;
+                    return;
+                }
+
+                const button = $("setupForm").querySelector("button[type=submit]");
+                button.disabled = true;
+
+                window.AICF.signUpSchool({
+                    schoolName: schoolName,
+                    schoolCode: code,
+                    fullName: name,
+                    email: email,
+                    password: pass
+                }).then(function (res) {
+                    button.disabled = false;
+                    if (!res.ok) {
+                        err.textContent = res.message;
+                        err.hidden = false;
+                        return;
+                    }
+                    $("suPass").value = "";
+                    $("suPass2").value = "";
+                    if (res.needsConfirm) {
+                        showSetupMode(false);
+                        $("lgUser").value = email;
+                        $("lgNotice").textContent =
+                            "Almost done: open the confirmation email we sent to " + email +
+                            ", then sign in here with that email and your password.";
+                        $("lgNotice").hidden = false;
+                        return;
+                    }
+                    window.location.reload();
+                });
+
+                return;
+            }
 
             let message = "";
 
@@ -1941,9 +2152,25 @@
         buildUserChip(user);
 
         // Apply sidebar access and send the user to the assigned role home page.
+        // A restored session (page refresh, or a cloud update reload)
+        // stays on the page it was showing; a fresh sign-in goes home.
         if (typeof window.applyRoleAccess === "function") {
-            window.applyRoleAccess(user.role, true);
+
+            const match = /^#\/([a-z-]+)/.exec(window.location.hash || "");
+            const pageLink = restored && match
+                ? document.querySelector('.sidebar [data-page="' + match[1] + '"]')
+                : null;
+            const stay = pageLink && !pageLink.classList.contains("role-hidden");
+
+            window.applyRoleAccess(user.role, !stay);
+
+            // Draw the page again now that the real role is known.
+            if (stay && !pageLink.classList.contains("role-hidden")) {
+                pageLink.click();
+            }
         }
+
+        if (CLOUD) window.AICF.start();
     }
 
     // ---------- Logout ----------
@@ -1985,6 +2212,15 @@
 
         document.body.classList.add("auth-locked");
 
+        if (CLOUD) {
+            window.AICF.signOut().then(function () {
+                window.location.replace(
+                    window.location.pathname + window.location.search
+                );
+            });
+            return;
+        }
+
         // Reload the application after removing both session tokens.
         // Persistent school records are intentionally preserved.
         window.location.replace(
@@ -1992,11 +2228,44 @@
         );
     }
 
+    function showStartMessage(message) {
+        const box = document.getElementById("lgError");
+        if (box) {
+            box.textContent = message;
+            box.hidden = false;
+        }
+    }
+
     // ---------- Start / Restore Session ----------
 
     function start() {
 
         buildLoginScreen();
+
+        if (CLOUD) {
+
+            const screen = document.getElementById("loginScreen");
+            screen.classList.add("auth-checking");
+
+            window.AICF.ready.then(function (res) {
+
+                screen.classList.remove("auth-checking");
+
+                if (res && res.user) {
+                    // Keep the newest name / role from the profile cache.
+                    const fresh = window.UserStore.byId(res.user.id) || res.user;
+                    fresh.uuid = res.user.uuid;
+                    screen.hidden = true;
+                    const go = () => enterApp(fresh, true);
+                    if (document.readyState === "complete") go();
+                    else window.addEventListener("load", go, { once: true });
+                } else if (res && res.message) {
+                    showStartMessage(res.message);
+                }
+            });
+
+            return;
+        }
 
         let uid = null;
 

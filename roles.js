@@ -56,8 +56,14 @@
     };
 
     window.AppConfig = window.AppConfig || {};
+    // Until someone signs in, the app runs with the smallest role.
+    // (In cloud mode the real role comes from the Supabase profile and
+    // every read / write is enforced again by Row Level Security.)
     if (!window.AppConfig.role || !ROLES[window.AppConfig.role]) {
-        window.AppConfig.role = "Administrator";
+        window.AppConfig.role =
+            window.AICF && window.AICF.enabled
+                ? "Parent / Student"
+                : "Administrator";
     }
 
     let dismissedForRole = "";

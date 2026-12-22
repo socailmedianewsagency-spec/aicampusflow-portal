@@ -54,7 +54,7 @@
         return window.PKTime.format(i.dateKey, { day: "numeric", month: "short", year: "numeric" });
     }
 
-    const inquiries = [
+    const demoInquiries = [
         { id: 1, child: "Zara Malik", parent: "Malik Imran", phone: "0300-1112233", cls: "3", source: "Website", status: "New", dateKey: dayAgo(0), added: false },
         { id: 2, child: "Bilal Ahmed", parent: "Ahmed Saleem", phone: "0301-2223344", cls: "6", source: "WhatsApp", status: "Contacted", dateKey: dayAgo(0), added: false },
         { id: 3, child: "Hira Fatima", parent: "Fayyaz Hussain", phone: "0302-3334455", cls: "Prep", source: "Facebook", status: "Visit Scheduled", dateKey: dayAgo(1), added: false },
@@ -63,7 +63,25 @@
         { id: 6, child: "", parent: "Shafiq Ahmed", phone: "0305-6667788", cls: "", source: "WhatsApp", status: "New", dateKey: dayAgo(0), added: false },
         { id: 7, child: "Areeba Nadeem", parent: "Nadia Bibi", phone: "0306-7778899", cls: "", source: "Instagram", status: "New", dateKey: dayAgo(0), added: false }
     ];
-    let nextId = 8;
+    // Admission inquiries are saved (and synced to Supabase in cloud mode).
+    const ADMISSIONS_KEY = "edumanage_admissions";
+
+    const inquiries = (function () {
+        try {
+            const saved = JSON.parse(localStorage.getItem(ADMISSIONS_KEY) || "null");
+            if (Array.isArray(saved)) return saved;
+        } catch (error) {}
+        if (window.AICF && window.AICF.enabled) return [];
+        return demoInquiries;
+    })();
+
+    function saveInquiries() {
+        try {
+            localStorage.setItem(ADMISSIONS_KEY, JSON.stringify(inquiries));
+        } catch (error) {}
+    }
+
+    let nextId = inquiries.reduce((max, i) => Math.max(max, Number(i.id) || 0), 0) + 1;
     let editingId = null;   // modal edit mode mein kis inquiry ko badal rahe hain
     let renderRef = null;   // abhi khuli hui page ka render function
     let lastNotice = "";    // WhatsApp preview ka HTML
@@ -186,6 +204,7 @@
                 if (i) {
                     const wasIncomplete = !isComplete(i);
                     Object.assign(i, data);
+                    saveInquiries();
                     lastNotice = wasIncomplete && isComplete(i)
                         ? noticeHTML(
                             "Info mukammal ho gayi.",
@@ -197,6 +216,7 @@
             } else {
                 const i = Object.assign({ id: nextId++, status: "New", dateKey: window.PKTime.todayKey(), added: false }, data);
                 inquiries.unshift(i);
+                saveInquiries();
                 lastNotice = noticeHTML(
                     "Inquiry register ho gayi.",
                     isBot(i)
@@ -482,6 +502,7 @@
             }
 
             i.status = sel.value;
+            saveInquiries();
 
             if (i.status === "Visit Scheduled") {
                 lastNotice = noticeHTML(
@@ -538,10 +559,10 @@
                 const i = inquiries.find(x => x.id === Number(enrollBtn.dataset.enroll));
                 if (!i || i.added || !isComplete(i)) return;
 
-                // Students page ki list mein naya student daalo
+                // Students page ki list mein naya student daalo (aur save karo).
+                // Pehle yeh sirf ek copy mein jata tha, is liye save nahi hota tha.
                 const students = window.getStudents();
-                students.unshift({
-                    id: Date.now(),
+                window.addStudentRecord({
                     name: i.child,
                     father: i.parent,
                     cls: i.cls,
@@ -550,6 +571,7 @@
                     fee: "Pending"
                 });
                 i.added = true;
+                saveInquiries();
 
                 lastNotice = noticeHTML(
                     "Student add ho gaya.",
