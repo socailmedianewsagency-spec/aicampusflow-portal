@@ -344,13 +344,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (status !== "paid" && status !== "received") {
 
-                const amount =
-                    Number(feeRecord && feeRecord.amount) ||
-                    (
-                        typeof window.monthlyFee === "function"
-                            ? Number(window.monthlyFee(student.cls)) || 0
-                            : 0
-                    );
+                const amount = window.studentFee(student);
 
                 pendingFees += amount;
                 pendingFeeCount++;
@@ -1084,6 +1078,42 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
+    window.saveStudents = persistStudents;
+
+    // Sets the monthly fee allotted to one student and saves it.
+    window.setAllottedFee = function (id, amount) {
+
+        const student = window.getStudentById(id);
+        const value = Math.round(Number(amount));
+
+        if (
+            !student ||
+            !canSetFees() ||
+            String(amount).trim() === "" ||
+            !Number.isFinite(value) ||
+            value < 0
+        ) {
+            return false;
+        }
+
+        student.allottedFee = value;
+
+        if (!persistStudents()) return false;
+
+        if (typeof window.logAudit === "function") {
+            window.logAudit(
+                "Fees",
+                "Allotted fee for " + student.name + " set to " + currency(value)
+            );
+        }
+
+        if (document.getElementById("studentRows")) {
+            renderStudentRows();
+        }
+
+        return true;
+    };
+
     let nextId = students.reduce(
         (max, student) =>
             Math.max(max, Number(student.id) || 0),
@@ -1195,19 +1225,6 @@ document.addEventListener("DOMContentLoaded", function () {
     // Fee management reads the current fee status from each Student record.
     // These additional records are used by Student Profile and Reports.
 
-    function monthlyFeeForClass(cls) {
-
-        const n = Number(
-            String(cls).replace(/[^0-9]/g, "")
-        );
-
-        if (!n) return 2000;
-        if (n <= 5) return 2000;
-        if (n <= 8) return 2500;
-
-        return 3000;
-    }
-
     const FEE_RECORDS_KEY =
         "edumanage_fee_records";
 
@@ -1245,7 +1262,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 month: window.PKTime.monthLabel(),
 
-                amount: monthlyFeeForClass(student.cls),
+                amount: window.studentFee(student),
 
                 dueDate: window.PKTime.monthKey() + "-01",
 
@@ -1271,10 +1288,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const records = ensureDemoFeeRecords();
 
-        const visibleStudents = window.getStudents();
-
-        const visibleIds = new Set(
-            visibleStudents.map(student => Number(student.id))
+        const recordByStudent = new Map(
+            records.map(record => [Number(record.studentId), record])
         );
 
         // Each record is the student's fee for the running month, so
@@ -1282,14 +1297,18 @@ document.addEventListener("DOMContentLoaded", function () {
         const month = window.PKTime.monthLabel();
         const dueDate = window.PKTime.monthKey() + "-01";
 
-        const rows = records
-            .filter(record =>
-                visibleIds.has(Number(record.studentId))
-            )
-            .map(record => Object.assign({}, record, {
+        // Amount and status always come from the Student record.
+        const rows = window.getStudents().map(student =>
+            Object.assign({}, recordByStudent.get(Number(student.id)), {
+                studentId: Number(student.id),
+                studentName: student.name,
+                className: student.cls,
+                amount: window.studentFee(student),
+                status: student.fee === "Paid" ? "Paid" : "Pending",
                 month: month,
                 dueDate: dueDate
-            }));
+            })
+        );
 
         return studentId == null
             ? rows
@@ -1823,7 +1842,26 @@ document.addEventListener("DOMContentLoaded", function () {
 
                             </div>
 
-                            <div class="col-12">
+                            <div class="col-md-6" id="sAllottedFeeCol">
+
+                                <label class="form-label" for="sAllottedFee">
+                                    Allotted Fee (Rs. / month)
+                                </label>
+
+                                <input
+                                    type="number"
+                                    class="form-control"
+                                    id="sAllottedFee"
+                                    min="0"
+                                    step="any"
+                                    inputmode="numeric"
+                                    placeholder="e.g. 3000"
+                                    required
+                                >
+
+                            </div>
+
+                            <div class="col-md-6" id="sPhoneCol">
 
                                 <label class="form-label" for="sPhone">
                                     Parent WhatsApp / Phone
@@ -2039,6 +2077,12 @@ document.addEventListener("DOMContentLoaded", function () {
 
         };
 
+        if (canSetFees()) {
+            newStudent.allottedFee = Math.round(
+                Number(document.getElementById("sAllottedFee").value)
+            );
+        }
+
         if (!canAddStudentToClass(newStudent.cls)) {
             return;
         }
@@ -2113,6 +2157,11 @@ document.addEventListener("DOMContentLoaded", function () {
             (typeof window.RoleScope.canAddStudents === "function"
                 ? window.RoleScope.canAddStudents()
                 : window.RoleScope.canManageStudents());
+    }
+
+    // Principal, Administrator and Accountant decide the fee.
+    function canSetFees() {
+        return !window.RoleScope || window.RoleScope.canManageFees();
     }
 
     function canAddStudentToClass(cls) {
@@ -2368,6 +2417,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
                     </span>
 
+                    <div class="sub-text">
+                        ${currency(window.studentFee(student))}
+                    </div>
+
                 </td>
 
                 ${
@@ -2471,6 +2524,13 @@ document.addEventListener("DOMContentLoaded", function () {
                 ) {
                     classSelect.value = "";
                 }
+
+                // Teachers add students; the school office sets the fee.
+                const feeInput = document.getElementById("sAllottedFee");
+                feeInput.disabled = !canSetFees();
+                document.getElementById("sAllottedFeeCol").hidden = !canSetFees();
+                document.getElementById("sPhoneCol").className =
+                    canSetFees() ? "col-md-6" : "col-12";
 
                 modal.show();
 

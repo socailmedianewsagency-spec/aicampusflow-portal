@@ -9,10 +9,24 @@
 
     const STORAGE_KEY = "edumanage_complaints";
 
+    // Complaint types in the New Complaint form. To add one, add a line
+    // with a new short code. Never change or reuse a code already saved.
+    // The student's parent sees every complaint and gets a WhatsApp alert,
+    // so do not add staff-only types here.
     const typeLabels = {
         PT: "Parent → Teacher",
-        TS: "Teacher → Student"
+        PO: "Parent → School Office",
+        PA: "Parent → Accounts / Fee",
+        PV: "Parent → Transport",
+        ST: "Student → Teacher",
+        SS: "Student → Student",
+        TS: "Teacher → Student",
+        TP: "Teacher → Parent",
+        OP: "School → Parent"
     };
+
+    // Set by init(): redraws the list while the Complaints page is open.
+    let refreshList = function () {};
 
     function esc(value) {
         const el = document.createElement("div");
@@ -902,13 +916,11 @@
                                             id="cType"
                                         >
 
-                                            <option value="PT">
-                                                Parent → Teacher
-                                            </option>
-
-                                            <option value="TS">
-                                                Teacher → Student
-                                            </option>
+                                            ${Object.keys(typeLabels).map(code => `
+                                                <option value="${code}">
+                                                    ${esc(typeLabels[code])}
+                                                </option>
+                                            `).join("")}
 
                                         </select>
 
@@ -1552,7 +1564,7 @@
                 document.getElementById("complaintModal")
             ).hide();
 
-            renderRows();
+            refreshList();
 
         });
 
@@ -2018,6 +2030,10 @@
                     </div>
                 `;
         }
+
+        refreshList = function () {
+            if (list.isConnected) renderRows();
+        };
 
         // ---------- New Complaint ----------
 

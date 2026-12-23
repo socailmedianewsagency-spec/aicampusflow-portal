@@ -98,10 +98,14 @@
     }
 
     function feeAmount(student) {
-        if (typeof window.monthlyFee === "function") {
-            return Number(window.monthlyFee(classOf(student))) || 0;
-        }
-        return 0;
+        return typeof window.studentFee === "function"
+            ? window.studentFee(student)
+            : 0;
+    }
+
+    function canSetFee() {
+        return typeof window.setAllottedFee === "function" &&
+            (!window.RoleScope || window.RoleScope.canManageFees());
     }
 
     function getAttendance(student) {
@@ -261,9 +265,18 @@
                             return `
                                 <tr>
                                     <td>${esc(fine.challan || fine.challanNo || fine.id || "-")}</td>
-                                    <td>${esc(fine.reason || fine.title || "-")}</td>
+                                    <td>
+                                        ${esc(fine.reason || fine.title || "-")}
+                                        ${fine.note ? `<div class="sub-text" style="white-space:pre-line;overflow-wrap:anywhere">${esc(fine.note)}</div>` : ""}
+                                    </td>
                                     <td>${money(fine.amount)}</td>
-                                    <td><span class="status-badge">${esc(fine.status || "-")}</span></td>
+                                    <td>
+                                        <span class="status-badge ${fine.status === "Paid" ? "paid" : "pending"}">${esc(fine.status || "-")}</span>
+                                        <div class="sub-text">${esc(fine.approvalText || "")}</div>
+                                        ${fine.canApprove
+                                            ? `<button type="button" class="primary-btn small-btn mt-1" data-profile-approve="${Number(fine.id)}">Approve</button>`
+                                            : ""}
+                                    </td>
                                 </tr>`;
                         }).join("")}
                     </tbody>
@@ -801,11 +814,36 @@ window.addEventListener("load",function(){
 
             ${section("Fee Status", "bi-cash-coin", `
                 <div class="sp-kvs">
-                    ${kv("Monthly Fee", money(feeValue))}
+                    ${kv("Allotted Fee (monthly)", money(feeValue) +
+                        (!window.hasAllottedFee || window.hasAllottedFee(student)
+                            ? ""
+                            : ` <span class="sub-text">(class default)</span>`))}
                     ${kv("Status", `<span class="sp-chip ${
                         fee === "Paid" ? "sp-green" : "sp-orange"
                     }">${esc(fee)}</span>`)}
                 </div>
+
+                ${
+                    canSetFee()
+                        ? `
+                            <button type="button" class="small-btn mt-2" id="spEditFee">
+                                <i class="bi bi-pencil"></i> Edit Allotted Fee
+                            </button>
+
+                            <div id="spFeeEdit" class="mt-2" hidden>
+                                <label class="form-label" for="spFeeInput">
+                                    Allotted Fee (Rs. / month)
+                                </label>
+                                <input type="number" class="form-control form-control-sm"
+                                       id="spFeeInput" min="0" step="any" inputmode="numeric"
+                                       value="${esc(feeValue)}">
+                                <small class="field-error" id="spFeeError" hidden></small>
+                                <button type="button" class="small-btn mt-2" id="spSaveFee">
+                                    <i class="bi bi-check-lg"></i> Save Fee
+                                </button>
+                            </div>`
+                        : ""
+                }
             `)}
 
             ${section("Fines & Challans", "bi-receipt", renderFineRows(fines))}
@@ -852,6 +890,31 @@ window.addEventListener("load",function(){
                         "Students",
                         "Updated the parent contact number for " + name
                     );
+                }
+
+                render(student);
+            });
+        }
+
+        // ---------- Allotted Fee Edit ----------
+
+        const editFee = document.getElementById("spEditFee");
+
+        if (editFee) {
+            editFee.addEventListener("click", function () {
+                editFee.hidden = true;
+                document.getElementById("spFeeEdit").hidden = false;
+                document.getElementById("spFeeInput").focus();
+            });
+
+            document.getElementById("spSaveFee").addEventListener("click", function () {
+                const value = document.getElementById("spFeeInput").value;
+
+                if (!window.setAllottedFee(student.id, value)) {
+                    const error = document.getElementById("spFeeError");
+                    error.textContent = "Enter a fee of 0 or more.";
+                    error.hidden = false;
+                    return;
                 }
 
                 render(student);
@@ -908,6 +971,22 @@ window.addEventListener("load",function(){
                 render(student);
             });
         }
+
+        // ---------- Parent: Approve Challan ----------
+
+        body.querySelectorAll("[data-profile-approve]").forEach(function (button) {
+            button.addEventListener("click", function () {
+                button.disabled = true;
+                window.approveChallan(button.dataset.profileApprove).then(function (result) {
+                    if (result.ok) {
+                        render(student);
+                        return;
+                    }
+                    button.disabled = false;
+                    alert(result.message);
+                });
+            });
+        });
 
         // ---------- Parent Ask Question ----------
 

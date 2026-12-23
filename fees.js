@@ -30,6 +30,23 @@
 
     window.monthlyFee = monthlyFee;
 
+    // The fee allotted to this student. Older records without one
+    // keep using the class default above.
+    function hasAllottedFee(student) {
+        const value = student && student.allottedFee;
+        return value != null && value !== "" &&
+            Number.isFinite(Number(value)) && Number(value) >= 0;
+    }
+
+    function studentFee(student) {
+        return hasAllottedFee(student)
+            ? Number(student.allottedFee)
+            : monthlyFee(student && student.cls);
+    }
+
+    window.hasAllottedFee = hasAllottedFee;
+    window.studentFee = studentFee;
+
     function rs(amount) {
         return "Rs. " + Number(amount || 0).toLocaleString("en-PK");
     }
@@ -143,7 +160,7 @@
             label: "Mahine ka aakhri din (pre-due)",
 
             text: s =>
-                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki agle mahine ki fee ${rs(monthlyFee(s.cls))} ${dueWhenText()} (${nextDueText()}) due hai. Barah-e-meharbani waqt par ada kar dein. Shukriya.`
+                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki agle mahine ki fee ${rs(studentFee(s))} ${dueWhenText()} (${nextDueText()}) due hai. Barah-e-meharbani waqt par ada kar dein. Shukriya.`
         },
 
         due: {
@@ -152,7 +169,7 @@
             label: "1 tareekh (due date)",
 
             text: s =>
-                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki fee ${rs(monthlyFee(s.cls))} ki aaj due date hai. Barah-e-meharbani aaj ada kar dein. Shukriya.`
+                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki fee ${rs(studentFee(s))} ki aaj due date hai. Barah-e-meharbani aaj ada kar dein. Shukriya.`
         },
 
         late: {
@@ -161,7 +178,7 @@
             label: "5 tareekh (late)",
 
             text: s =>
-                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki fee ${rs(monthlyFee(s.cls))} abhi tak jama nahi hui aur due date guzar chuki hai. Barah-e-meharbani jald ada karein. Shukriya.`
+                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki fee ${rs(studentFee(s))} abhi tak jama nahi hui aur due date guzar chuki hai. Barah-e-meharbani jald ada karein. Shukriya.`
         },
 
         manual: {
@@ -170,7 +187,7 @@
             label: "Manual reminder",
 
             text: s =>
-                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki fee ${rs(monthlyFee(s.cls))} abhi tak jama nahi hui. Barah-e-meharbani jald ada kar dein. Shukriya.`
+                `Assalam o Alaikum ${s.father}, ${s.name} (Class ${s.cls}) ki fee ${rs(studentFee(s))} abhi tak jama nahi hui. Barah-e-meharbani jald ada kar dein. Shukriya.`
         }
 
     };
@@ -251,7 +268,7 @@
 
                 father: student.father || "",
 
-                amount: monthlyFee(student.cls)
+                amount: studentFee(student)
                     .toLocaleString("en-PK"),
 
                 class: student.cls || "",
@@ -626,7 +643,7 @@
 
             students.forEach(function (s) {
 
-                const amount = monthlyFee(s.cls);
+                const amount = studentFee(s);
 
                 if (s.fee === "Paid") {
 
@@ -801,7 +818,7 @@
 
                         <td data-label="Class">${esc(s.cls)}</td>
 
-                        <td data-label="Monthly Fee">${rs(monthlyFee(s.cls))}</td>
+                        <td data-label="Monthly Fee">${rs(studentFee(s))}</td>
 
                         <td data-label="Due Date">1st of month</td>
 
@@ -1074,7 +1091,7 @@
                 parent_phone: parentPhone,
                 class_name: String(student.cls || ""),
                 subject: "Fee Reminder - " + meta.label,
-                amount: monthlyFee(student.cls),
+                amount: studentFee(student),
                 details: entry.message
             }).then(function (result) {
                 entry.status = result && result.ok
@@ -1125,7 +1142,7 @@
             }
 
             const total = list.reduce(
-                (sum, s) => sum + monthlyFee(s.cls),
+                (sum, s) => sum + studentFee(s),
                 0
             );
 
@@ -1336,6 +1353,11 @@
 
                         s.fee = "Paid";
 
+                        // Save the status (and send it to the cloud).
+                        if (typeof window.saveStudents === "function") {
+                            window.saveStudents();
+                        }
+
                         if (typeof window.logAudit === "function") {
 
                             window.logAudit(
@@ -1488,7 +1510,7 @@
 
             className: student.cls,
 
-            amount: monthlyFee(student.cls),
+            amount: studentFee(student),
 
             status: student.fee,
 
@@ -1518,7 +1540,7 @@
 
             className: s.cls,
 
-            amount: monthlyFee(s.cls),
+            amount: studentFee(s),
 
             status: s.fee,
 
