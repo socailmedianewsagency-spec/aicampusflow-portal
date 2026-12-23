@@ -62,6 +62,61 @@
         return Math.max(1, Math.round(bytes / 1024)) + " KB";
     }
 
+    function cloudBooksEnabled() {
+        return !!(window.AICF && window.AICF.enabled);
+    }
+
+    function bookFromCloud(row) {
+        let metadata = {};
+        let notesText = row.syllabus_notes || "";
+        try {
+            const parsed = JSON.parse(row.syllabus_notes || "null");
+            if (parsed && parsed.source === "aicf-books") {
+                metadata = parsed;
+                notesText = parsed.notes || "";
+            }
+        } catch (error) {}
+
+        const fileUrl = row.file_url || "";
+        const urlName = fileUrl ? fileUrl.split("/").pop() : "";
+        return {
+            id: row.id,
+            cls: row.class_name || "",
+            subject: row.subject || "",
+            title: row.title || "",
+            author: row.author || "",
+            notes: notesText,
+            fileUrl: fileUrl,
+            file: metadata.file || (urlName ? { name: urlName, size: null } : null),
+            ai: !!metadata.ai,
+            vendors: Array.isArray(metadata.vendors) ? metadata.vendors : []
+        };
+    }
+
+    function bookCloudValues(book) {
+        return {
+            id: book.id,
+            cls: book.cls,
+            subject: book.subject,
+            title: book.title,
+            author: book.author,
+            fileUrl: book.fileUrl,
+            syllabusNotes: JSON.stringify({
+                source: "aicf-books",
+                file: book.file || null,
+                vendors: Array.isArray(book.vendors) ? book.vendors : [],
+                ai: !!book.ai,
+                notes: book.notes || ""
+            })
+        };
+    }
+
+    function showBookError(action, error) {
+        console.error("[Books] " + action + " failed:", error);
+        lastNotice = noticeHTML(action + " failed.", esc(error && error.message ? error.message : "Please try again."));
+        if (renderRef) renderRef();
+    }
+
     function noticeHTML(title, note) {
         return `
         <div class="content-card notify-card">
@@ -146,7 +201,7 @@
 
             const form = document.getElementById("bookForm");
 
-            form.addEventListener("submit", function (e) {
+            form.addEventListener("submit", async function (e) {
                 e.preventDefault();
                 if (!form.checkValidity()) {
                     form.classList.add("was-validated");
@@ -164,21 +219,37 @@
                     vendors: vendorIds
                 };
 
-                if (editingBookId !== null) {
-                    const b = books.find(x => x.id === editingBookId);
-                    if (b) {
-                        Object.assign(b, data);
-                        if (picked) b.file = { name: picked.name, size: picked.size };
-                        lastNotice = noticeHTML("Book update ho gayi.", esc(b.title) + " ki tafseel save ho gayi.");
+                try {
+                    if (editingBookId !== null) {
+                        const b = books.find(x => String(x.id) === String(editingBookId));
+                        if (b) {
+                            const updated = Object.assign({}, b, data);
+                            if (picked) {
+                                updated.file = { name: picked.name, size: picked.size };
+                                updated.fileUrl = "";
+                            }
+                            if (cloudBooksEnabled()) {
+                                Object.assign(updated, bookFromCloud(await window.AICF.books.save(bookCloudValues(updated))));
+                            }
+                            Object.assign(b, updated);
+                            lastNotice = noticeHTML("Book update ho gayi.", esc(b.title) + " ki tafseel save ho gayi.");
+                        }
+                    } else {
+                        const added = Object.assign({
+                            id: cloudBooksEnabled() ? null : nextBookId++,
+                            file: picked ? { name: picked.name, size: picked.size } : null,
+                            ai: false
+                        }, data);
+                        if (cloudBooksEnabled()) {
+                            Object.assign(added, bookFromCloud(await window.AICF.books.save(bookCloudValues(added))));
+                        }
+                        books.unshift(added);
+                        lastNotice = noticeHTML("Book add ho gayi.",
+                            isPremium() ? "AI Agent access abhi band hai. Table mein switch on karo." : "Book list mein shamil ho gayi.");
                     }
-                } else {
-                    books.unshift(Object.assign({
-                        id: nextBookId++,
-                        file: picked ? { name: picked.name, size: picked.size } : null,
-                        ai: false
-                    }, data));
-                    lastNotice = noticeHTML("Book add ho gayi.",
-                        isPremium() ? "AI Agent access abhi band hai. Table mein switch on karo." : "Book list mein shamil ho gayi.");
+                } catch (error) {
+                    showBookError("Book save", error);
+                    return;
                 }
 
                 editingBookId = null;
@@ -415,6 +486,7 @@
         ensureModals();
 
         const premium = isPremium();
+        if (cloudBooksEnabled()) books.splice(0, books.length);
 
         const searchEl = document.getElementById("bkSearch");
         const classEl = document.getElementById("bkClass");
@@ -466,7 +538,7 @@
             } else {
                 tbody.innerHTML = list.map(function (b) {
                     const fileCell = b.file
-                        ? `<span class="file-pill"><i class="bi bi-file-earmark-pdf-fill" aria-hidden="true"></i> ${esc(b.file.name)} <small>(${formatSize(b.file.size)})</small></span>`
+                        ? `<span class="file-pill"><i class="bi bi-file-earmark-pdf-fill" aria-hidden="true"></i> ${esc(b.file.name)} ${b.file.size == null ? "" : `<small>(${formatSize(b.file.size)})</small>`}</span>`
                         : `<span class="text-muted small">Upload nahi hua</span>`;
 
                     const vendorCell = b.vendors.length
@@ -578,16 +650,31 @@
             openBookModal(null);
         });
 
-        hiddenFile.addEventListener("change", function () {
+        hiddenFile.addEventListener("change", async function () {
             const picked = hiddenFile.files[0];
             if (!picked || pendingUploadId === null) return;
 
-            const b = books.find(x => x.id === pendingUploadId);
+            const b = books.find(x => String(x.id) === String(pendingUploadId));
             if (b) {
-                b.file = { name: picked.name, size: picked.size };
+                const updated = Object.assign({}, b, {
+                    file: { name: picked.name, size: picked.size },
+                    fileUrl: ""
+                });
+                try {
+                    if (cloudBooksEnabled()) {
+                        Object.assign(updated, bookFromCloud(await window.AICF.books.save(bookCloudValues(updated))));
+                    }
+                } catch (error) {
+                    hiddenFile.value = "";
+                    pendingUploadId = null;
+                    showBookError("Syllabus save", error);
+                    return;
+                }
+                Object.assign(b, updated);
                 lastNotice = noticeHTML(
                     "Syllabus upload ho gaya.",
-                    esc(picked.name) + " save ho gayi." + (premium ? " Ab AI Agent access ka switch on kar sakte ho." : "") + " (Demo: asli file storage agle phase mein.)"
+                    esc(picked.name) + " save ho gayi." + (premium ? " Ab AI Agent access ka switch on kar sakte ho." : "") +
+                    (cloudBooksEnabled() ? "" : " (Demo: asli file storage agle phase mein.)")
                 );
             }
             hiddenFile.value = "";
@@ -603,21 +690,29 @@
             const deleteBtn = e.target.closest("[data-delete]");
 
             if (uploadBtn) {
-                pendingUploadId = Number(uploadBtn.dataset.upload);
+                pendingUploadId = uploadBtn.dataset.upload;
                 hiddenFile.click();
             }
 
             if (editBtn) {
-                const b = books.find(x => x.id === Number(editBtn.dataset.edit));
+                const b = books.find(x => String(x.id) === editBtn.dataset.edit);
                 if (b) openBookModal(b);
             }
 
             if (deleteBtn) {
                 if (confirm("Is book ko delete karna hai?")) {
-                    const id = Number(deleteBtn.dataset.delete);
-                    const index = books.findIndex(x => x.id === id);
-                    if (index !== -1) books.splice(index, 1);
-                    renderAll();
+                    const id = deleteBtn.dataset.delete;
+                    const remove = async function () {
+                        try {
+                            if (cloudBooksEnabled()) await window.AICF.books.delete(id);
+                            const index = books.findIndex(x => String(x.id) === id);
+                            if (index !== -1) books.splice(index, 1);
+                            renderAll();
+                        } catch (error) {
+                            showBookError("Book delete", error);
+                        }
+                    };
+                    remove();
                 }
             }
         });
@@ -626,17 +721,29 @@
         bkRows.addEventListener("change", function (e) {
             const sw = e.target.closest("[data-ai]");
             if (!sw) return;
-            const b = books.find(x => x.id === Number(sw.dataset.ai));
+            const b = books.find(x => String(x.id) === sw.dataset.ai);
             if (!b) return;
+            const prior = b.ai;
             b.ai = sw.checked;
 
-            lastNotice = noticeHTML(
-                b.ai ? "AI Agent access on ho gaya." : "AI Agent access band ho gaya.",
-                b.ai
-                    ? esc(b.title) + " ab AI Agent ke knowledge base mein shamil hai. (Demo: asli AI connection agle phase mein.)"
-                    : esc(b.title) + " AI Agent ke knowledge base se hata di gayi."
-            );
-            renderAll();
+            const updateAccess = async function () {
+                try {
+                    if (cloudBooksEnabled()) {
+                        Object.assign(b, bookFromCloud(await window.AICF.books.save(bookCloudValues(b))));
+                    }
+                    lastNotice = noticeHTML(
+                        b.ai ? "AI Agent access on ho gaya." : "AI Agent access band ho gaya.",
+                        b.ai
+                            ? esc(b.title) + " ab AI Agent ke knowledge base mein shamil hai. (Demo: asli AI connection agle phase mein.)"
+                            : esc(b.title) + " AI Agent ke knowledge base se hata di gayi."
+                    );
+                    renderAll();
+                } catch (error) {
+                    b.ai = prior;
+                    showBookError("AI access save", error);
+                }
+            };
+            updateAccess();
         });
 
         // ---------- Vendors events ----------
@@ -661,6 +768,19 @@
                     b.vendors = b.vendors.filter(v => v !== id);
                 });
                 renderAll();
+                if (cloudBooksEnabled()) {
+                    window.AICF.ready.then(async function () {
+                        try {
+                            const rows = await window.AICF.books.list();
+                            books.splice(0, books.length, ...rows.map(bookFromCloud));
+                            lastNotice = "";
+                            renderAll();
+                        } catch (error) {
+                            books.splice(0, books.length);
+                            showBookError("Books load", error);
+                        }
+                    });
+                }
             }
         });
 

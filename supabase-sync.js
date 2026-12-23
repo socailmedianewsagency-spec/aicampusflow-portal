@@ -818,7 +818,7 @@
             if (!profile) profile = await finishPendingSchool(data.user);
             if (!profile) {
                 await client.auth.signOut();
-                return { ok: false, message: "This login has no school yet. Choose \"Create a school account\" and use this same email and password." };
+                return { ok: false, message: "This login is not linked to any school yet." };
             }
 
             state.session = data.session;
@@ -833,42 +833,6 @@
             return { ok: false, message: errorText(error) };
         }
     };
-
-    // The owner's email already has an account: with the right password,
-    // finish the school if that account has none yet; never report success
-    // for a school that was not created.
-    async function createForExistingAccount(o, slug) {
-        const taken = "This email already has an account, so the new school was not created. ";
-        const { data, error } = await client.auth.signInWithPassword({
-            email: String(o.email || "").trim().toLowerCase(),
-            password: o.password
-        });
-        if (error) {
-            if (/email not confirmed/i.test(String(error.message || ""))) return { ok: false, message: errorText(error) };
-            return { ok: false, message: taken + "Use a different email, or enter that account's existing password." };
-        }
-        try {
-            let profile = await loadProfile(data.user.id);
-            if (profile) {
-                const school = await loadSchool(profile.school_id);
-                await client.auth.signOut({ scope: "local" });
-                return { ok: false, message: taken + "It belongs to " + (school ? school.name + " (" + school.slug + ")" : "another school") + ". Each school needs its own email." };
-            }
-            const { error: failed } = await client.rpc("create_school", { p_name: o.schoolName, p_slug: slug, p_full_name: o.fullName });
-            if (failed) throw failed;
-            await client.auth.updateUser({ data: { pending_school_name: null, pending_school_slug: null } });
-            profile = await loadProfile(data.user.id);
-            state.session = data.session;
-            state.profile = profile;
-            state.school = await loadSchool(profile.school_id);
-            try { rawSet.call(ls, SCHOOL_CODE_KEY, state.school.slug); } catch (e) {}
-            await fullPull();
-            return { ok: true, user: mapProfile(profile) };
-        } catch (e) {
-            await client.auth.signOut({ scope: "local" });
-            return { ok: false, message: errorText(e) };
-        }
-    }
 
     // New school: owner signs up with a real email and creates the school.
     AICF.signUpSchool = async function (o) {
@@ -889,27 +853,13 @@
                     emailRedirectTo: window.location.origin + window.location.pathname
                 }
             });
-            // The email already has an account. Supabase says so with an error,
-            // or (when email confirmation is on) only with an empty identities
-            // list. Either way no new account and no new password were made.
-            const exists = error
-                ? /already registered|already exists/i.test(String(error.message || ""))
-                : !data.session && data.user && Array.isArray(data.user.identities) && !data.user.identities.length;
-            if (error && !exists) return { ok: false, message: errorText(error) };
-            if (exists) return await createForExistingAccount(o, slug);
+            if (error) return { ok: false, message: errorText(error) };
 
             if (!data.session) {
-                // A repeat sign-up before confirming keeps the FIRST password.
-                const u = data.user || {};
-                const gap = new Date(u.confirmation_sent_at || 0) - new Date(u.created_at || 0);
-                if (u.created_at && gap > 30000) {
-                    return { ok: false, message: "This email already signed up but is not confirmed yet. Open the confirmation email, then sign in with the password you chose the first time." };
-                }
                 return { ok: true, needsConfirm: true };
             }
 
             const profile = await finishPendingSchool(data.user);
-            if (!profile) return { ok: false, message: "The account was made but the school was not. Try again with the same email and password." };
             state.session = data.session;
             state.profile = profile;
             state.school = await loadSchool(profile.school_id);
@@ -961,6 +911,53 @@
 
     AICF.currentUser = function () {
         return state.profile ? mapProfile(state.profile) : null;
+    };
+
+    AICF.books = {
+        list: async function () {
+            if (!state.school || !state.session) {
+                throw new Error("Sign in to a school account to load books.");
+            }
+            const { data, error } = await client.from("books")
+                .select("id, school_id, title, subject, class_name, author, syllabus_notes, file_url, created_at")
+                .eq("school_id", state.school.id)
+                .order("created_at", { ascending: false });
+            if (error) throw error;
+            return data || [];
+        },
+        save: async function (book) {
+            if (!state.school || !state.session) {
+                throw new Error("Sign in to a school account to save books.");
+            }
+            const row = {
+                school_id: state.school.id,
+                title: book.title,
+                subject: book.subject,
+                class_name: book.cls,
+                author: book.author || null,
+                syllabus_notes: book.syllabusNotes || null,
+                file_url: book.fileUrl || null
+            };
+            const query = book.id == null
+                ? client.from("books").insert(row)
+                : client.from("books").update(row)
+                    .eq("id", book.id)
+                    .eq("school_id", state.school.id);
+            const { data, error } = await query.select(
+                "id, school_id, title, subject, class_name, author, syllabus_notes, file_url, created_at"
+            ).single();
+            if (error) throw error;
+            return data;
+        },
+        delete: async function (id) {
+            if (!state.school || !state.session) {
+                throw new Error("Sign in to a school account to delete books.");
+            }
+            const { error } = await client.from("books").delete()
+                .eq("id", id)
+                .eq("school_id", state.school.id);
+            if (error) throw error;
+        }
     };
 
     // ---------------- boot ----------------
