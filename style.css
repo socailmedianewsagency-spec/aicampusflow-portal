@@ -4,7 +4,7 @@ body{font-family:'Inter',sans-serif;background:var(--background);color:var(--tex
 .app-container{display:flex;min-height:100vh;}
 .sidebar{width:255px;background:var(--sidebar);border-right:1px solid var(--border);padding:25px 17px;display:flex;flex-direction:column;flex-shrink:0;}
 .brand{display:flex;align-items:center;gap:12px;padding:0 8px 30px;}
-.brand-icon{width:43px;height:43px;background:var(--primary);color:white;border-radius:12px;display:grid;place-items:center;font-size:22px;}
+.brand-icon{height:36px;width:auto;object-fit:contain;flex-shrink:0;}
 .brand-text h5{font-size:17px;font-weight:800;margin:0;color:var(--dark);}
 .brand-text span{font-size:10px;color:var(--muted);}
 .sidebar-label{font-size:10px;font-weight:700;letter-spacing:1px;color:#A0A9B8;padding:15px 10px 10px;}
@@ -304,16 +304,10 @@ body.auth-locked .app-container {
 }
 
 .auth-logo {
-    width: 54px;
-    height: 54px;
-    flex: 0 0 54px;
-    display: grid;
-    place-items: center;
-    border-radius: 17px;
-    color: #fff;
-    background: linear-gradient(135deg,#2563eb,#4f46e5);
-    font-size: 25px;
-    box-shadow: 0 8px 20px rgba(37,99,235,.22);
+    height: 36px;
+    width: auto;
+    object-fit: contain;
+    flex-shrink: 0;
 }
 
 .auth-tabs {

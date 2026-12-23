@@ -1264,9 +1264,7 @@
 
                 <div class="auth-brand-row">
 
-                    <div class="auth-logo">
-                        <i class="bi bi-mortarboard-fill"></i>
-                    </div>
+                    <img src="logo.png" alt="AI Campus Flow" class="auth-logo">
 
                     <div>
                         <h3>AI Campus Flow</h3>
