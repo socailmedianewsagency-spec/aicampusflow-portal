@@ -36,9 +36,7 @@
     const CLOUD = !!(window.AICF && window.AICF.enabled);
     const QA_SESSION_KEY = "edumanage_qa_session";
 
-    // No built-in passwords. On a fresh install the school owner sets
-    // the Principal password on the setup screen; every other account
-    // gets its password from Settings → Users & Roles.
+    // No built-in passwords. Account credentials are managed by the school.
     // (Placeholder until Supabase Auth replaces this local store.)
 
     // ---------- User Store ----------
@@ -301,15 +299,6 @@
 
     if (legacyPasswordsCleared) save();
 
-    // True until a Principal / Owner account has a password.
-    function needsOwnerSetup() {
-        if (CLOUD) return false;
-        return !users.some(user =>
-            String(user.role || "") === "Owner / Principal" &&
-            Boolean(user.password)
-        );
-    }
-
     save();
 
     window.AppConfig = window.AppConfig || {};
@@ -324,16 +313,6 @@
             .replace(/^(class|grade)\s*/i, "")
             .split(/[-–—]/)[0]
             .trim();
-    }
-
-    function authClassLabel(value) {
-
-        const label =
-            String(value == null ? "" : value).trim();
-
-        return /^(Nursery|Prep|1st Year|2nd Year)$/i.test(label)
-            ? label
-            : "Class " + label;
     }
 
     function currentUser() {
@@ -1125,133 +1104,6 @@
 
         if (document.getElementById("loginScreen")) return;
 
-        const CLASS_OPTIONS = [
-
-            "Nursery",
-            "Prep",
-
-            "1",
-            "2",
-            "3",
-            "4",
-            "5",
-            "6",
-            "7",
-            "8",
-            "9",
-            "10",
-
-            "1st Year",
-            "2nd Year"
-
-        ];
-
-        const SUBJECT_OPTIONS = window.SchoolSubjects.slice();
-
-        const classOptions =
-            `<option value="" disabled selected>Select class...</option>` +
-            CLASS_OPTIONS.map(value => `
-                <option value="${esc(value)}">
-                    ${esc(authClassLabel(value))}
-                </option>
-            `).join("");
-
-        const subjectOptions =
-            `<option value="" disabled selected>Select subject...</option>` +
-            SUBJECT_OPTIONS.map(value => `
-                <option value="${esc(value)}">
-                    ${esc(value)}
-                </option>
-            `).join("");
-
-        const principalUser = users.find(user =>
-            String(user.role || "") === "Owner / Principal"
-        ) || null;
-
-        // First-run: the school owner creates the Principal login.
-        const setupPanel = `
-            <section id="authSetupPanel" class="auth-panel" hidden>
-
-                <div class="auth-setup-intro">
-                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
-                    <div>
-                        <strong>Set up your school</strong>
-                        <p>
-                            ${CLOUD
-                                ? "Create your school and the Principal / Owner login. Staff and student logins are then made from the app."
-                                : "Create the Principal / Owner login. After signing in, set passwords for other staff in Settings → Users &amp; Roles."}
-                        </p>
-                    </div>
-                </div>
-
-                <form id="setupForm" novalidate>
-
-                    ${CLOUD ? `
-                    <div class="auth-field">
-                        <label class="form-label" for="suSchool">School name</label>
-                        <input type="text" class="form-control" id="suSchool"
-                            autocomplete="organization" required maxlength="120"
-                            placeholder="e.g. Sir Syed Model School">
-                    </div>
-
-                    <div class="auth-field">
-                        <label class="form-label" for="suCode">School code</label>
-                        <input type="text" class="form-control" id="suCode"
-                            required maxlength="40" pattern="[a-z0-9][a-z0-9-]{1,38}[a-z0-9]"
-                            placeholder="e.g. sirsyed" autocapitalize="none" spellcheck="false">
-                        <small class="auth-field-note">Lowercase letters, numbers and dashes. Staff use it to sign in; it can also be your address: <span id="suCodePreview">code</span>.${esc(window.AICF_CONFIG.appDomain || "aicampusflow.com")}</small>
-                    </div>
-
-                    <div class="auth-field">
-                        <label class="form-label" for="suEmail">Principal's email</label>
-                        <input type="email" class="form-control" id="suEmail"
-                            autocomplete="email" required maxlength="120">
-                        <small class="auth-field-note">The Principal signs in with this email.</small>
-                    </div>
-                    ` : ""}
-
-                    <div class="auth-field">
-                        <label class="form-label" for="suName">Principal name</label>
-                        <input type="text" class="form-control" id="suName"
-                            autocomplete="name" required maxlength="80"
-                            value="${esc(principalUser ? principalUser.name : "")}">
-                    </div>
-
-                    <div class="auth-field" ${CLOUD ? "hidden" : ""}>
-                        <label class="form-label" for="suUser">Username</label>
-                        <input type="text" class="form-control" id="suUser"
-                            autocomplete="username" required maxlength="40"
-                            pattern="[A-Za-z0-9._-]{3,40}"
-                            value="${esc(principalUser ? principalUser.username : "")}">
-                        <small class="auth-field-note">3–40 letters, numbers, dot, dash or underscore.</small>
-                    </div>
-
-                    <div class="auth-field-grid">
-                        <div class="auth-field">
-                            <label class="form-label" for="suPass">Password</label>
-                            <input type="password" class="form-control" id="suPass"
-                                autocomplete="new-password" required minlength="8">
-                        </div>
-                        <div class="auth-field">
-                            <label class="form-label" for="suPass2">Confirm password</label>
-                            <input type="password" class="form-control" id="suPass2"
-                                autocomplete="new-password" required minlength="8">
-                        </div>
-                    </div>
-                    <small class="auth-field-note">At least 8 characters.</small>
-
-                    <div class="auth-error" id="suError" role="alert" hidden></div>
-
-                    <button type="submit" class="primary-btn auth-submit">
-                        <i class="bi bi-check2-circle"></i>
-                        ${CLOUD ? "Create school" : "Create Principal account"}
-                    </button>
-
-                </form>
-
-            </section>
-        `;
-
         const screen = document.createElement("div");
 
         screen.id = "loginScreen";
@@ -1275,14 +1127,6 @@
                     </div>
 
                 </div>
-
-                ${setupPanel}
-
-                ${CLOUD ? `
-                <p class="auth-switch" id="authSetupBack" hidden>
-                    Already registered?
-                    <button type="button" class="auth-link-btn" id="authShowSignIn">Sign in</button>
-                </p>` : ""}
 
                 <!-- SIGN IN -->
                 <section id="authSignInPanel" class="auth-panel">
@@ -1400,12 +1244,6 @@
 
                     </form>
 
-                    ${CLOUD ? `
-                    <p class="auth-switch">
-                        New school?
-                        <button type="button" class="auth-link-btn" id="authShowSetup">Create a school account</button>
-                    </p>` : ""}
-
                 </section>
 
 
@@ -1486,14 +1324,6 @@
         const loginForm = $("loginForm");
 
         const loginError = $("lgError");
-
-        // Accounts are created by the school (Administrator for staff,
-        // Administrator or class teacher for students), so the sign-in
-        // form is the only tab.
-        function setTab() {
-            $("authSignInPanel").hidden = false;
-            loginError.hidden = true;
-        }
 
         function showLoginError(message) {
 
@@ -1851,42 +1681,7 @@
 
         });
 
-        // ---------- First-run Principal setup ----------
-
-        function showSetupMode(on) {
-            $("authSetupPanel").hidden = !on;
-            if (on) {
-                $("authSignInPanel").hidden = true;
-            } else {
-                setTab();
-            }
-        }
-
-        showSetupMode(needsOwnerSetup());
-
         if (CLOUD) {
-
-            const back = $("authSetupBack");
-
-            const toggleBack = () => {
-                if (back) back.hidden = $("authSetupPanel").hidden;
-            };
-
-            $("authShowSetup").addEventListener("click", function () {
-                showSetupMode(true);
-                toggleBack();
-                $("suSchool").focus();
-            });
-
-            $("authShowSignIn").addEventListener("click", function () {
-                showSetupMode(false);
-                toggleBack();
-            });
-
-            $("suCode").addEventListener("input", function () {
-                this.value = this.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
-                $("suCodePreview").textContent = this.value || "code";
-            });
 
             // School name under the school code, so users see they are
             // signing in to the right school.
@@ -1917,122 +1712,6 @@
             const remember = $("lgRemember");
             if (remember && remember.closest("label")) remember.closest("label").hidden = true;
         }
-
-        $("setupForm").addEventListener("submit", function (event) {
-
-            event.preventDefault();
-
-            const err = $("suError");
-            err.hidden = true;
-
-            const name = $("suName").value.trim().replace(/\s+/g, " ");
-            const username = normalizedUsername($("suUser").value);
-            const pass = $("suPass").value;
-            const pass2 = $("suPass2").value;
-
-            if (CLOUD) {
-
-                const schoolName = $("suSchool").value.trim().replace(/\s+/g, " ");
-                const code = $("suCode").value.trim().toLowerCase();
-                const email = $("suEmail").value.trim();
-                let msg = "";
-
-                if (schoolName.length < 2) msg = "Enter the school's name.";
-                else if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(code)) msg = "School code: 3–40 lowercase letters, numbers or dashes.";
-                else if (!name) msg = "Enter the Principal's name.";
-                else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) msg = "Enter a valid email address.";
-                else if (pass.length < 8) msg = "The password must be at least 8 characters.";
-                else if (pass !== pass2) msg = "The two passwords do not match.";
-
-                if (msg) {
-                    err.textContent = msg;
-                    err.hidden = false;
-                    return;
-                }
-
-                const button = $("setupForm").querySelector("button[type=submit]");
-                button.disabled = true;
-
-                window.AICF.signUpSchool({
-                    schoolName: schoolName,
-                    schoolCode: code,
-                    fullName: name,
-                    email: email,
-                    password: pass
-                }).then(function (res) {
-                    button.disabled = false;
-                    if (!res.ok) {
-                        err.textContent = res.message;
-                        err.hidden = false;
-                        return;
-                    }
-                    $("suPass").value = "";
-                    $("suPass2").value = "";
-                    if (res.needsConfirm) {
-                        showSetupMode(false);
-                        $("lgUser").value = email;
-                        $("lgNotice").textContent =
-                            "Almost done: open the confirmation email we sent to " + email +
-                            ", then sign in here with that email and your password.";
-                        $("lgNotice").hidden = false;
-                        return;
-                    }
-                    window.location.reload();
-                });
-
-                return;
-            }
-
-            let message = "";
-
-            if (!name) message = "Enter the Principal's name.";
-            else if (!/^[a-z0-9._-]{3,40}$/.test(username)) message = "Choose a username of 3–40 letters, numbers, dot, dash or underscore.";
-            else if (pass.length < 8) message = "The password must be at least 8 characters.";
-            else if (pass !== pass2) message = "The two passwords do not match.";
-            else if (users.some(u =>
-                normalizedUsername(u.username) === username &&
-                String(u.role || "") !== "Owner / Principal"
-            )) message = "This username is already used by another account.";
-
-            if (message) {
-                err.textContent = message;
-                err.hidden = false;
-                return;
-            }
-
-            let owner = users.find(u => String(u.role || "") === "Owner / Principal");
-
-            if (owner) {
-                owner.name = name;
-                owner.username = username;
-                owner.password = pass;
-                save();
-            } else {
-                owner = window.UserStore.add({
-                    name: name,
-                    username: username,
-                    password: pass,
-                    phone: "",
-                    role: "Owner / Principal"
-                });
-            }
-
-            $("suPass").value = "";
-            $("suPass2").value = "";
-
-            try {
-                sessionStorage.setItem(SESSION_KEY, String(owner.id));
-                localStorage.removeItem(SESSION_KEY);
-            } catch (error) {}
-
-            showSetupMode(false);
-
-            enterApp(owner, false);
-
-            if (typeof window.logAudit === "function") {
-                window.logAudit("Login", name + " set up the Principal account", name);
-            }
-        });
 
     }
 
