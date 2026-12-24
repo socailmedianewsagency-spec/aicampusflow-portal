@@ -11,8 +11,30 @@
     const LOG_STORAGE_KEY = "edumanage_whatsapp_delivery_log";
 
     const SUCCESS_MESSAGE = "WhatsApp alert sent successfully.";
-    const FAILURE_MESSAGE =
-        "Message could not be processed. Please verify the contact number and retry.";
+    const FAILURE_MESSAGE = "WhatsApp alert was not sent.";
+
+    // Pakistani mobile numbers to WhatsApp format: 0304..., 304...,
+    // +92 304..., 0092 304... and 92 0304... all become 92304...
+    function normalizePhone(value) {
+        const digits = String(value || "")
+            .replace(/\D/g, "")
+            .replace(/^00/, "")
+            .replace(/^92/, "")
+            .replace(/^0/, "");
+        return /^3\d{9}$/.test(digits) ? "92" + digits : "";
+    }
+
+    // The real reason, so a server problem is never shown as a wrong number.
+    function failureText(error) {
+        const reason = String((error && error.message) || "Unknown error.");
+        if (/non-2xx/i.test(reason)) {
+            return FAILURE_MESSAGE + " The school server refused the request. Sign out, sign in again and retry.";
+        }
+        if (/failed to send a request|failed to fetch/i.test(reason)) {
+            return FAILURE_MESSAGE + " The school server could not be reached. Check the internet connection.";
+        }
+        return FAILURE_MESSAGE + " " + reason;
+    }
 
     const EVENT_TYPES = Object.freeze([
         "absent_student",
@@ -136,10 +158,7 @@
         }
     }
 
-    function showToast(success) {
-        const message = success
-            ? SUCCESS_MESSAGE
-            : FAILURE_MESSAGE;
+    function showToast(success, message) {
 
         let container = document.getElementById(
             "whatsappNotifications"
@@ -175,7 +194,7 @@
             if (!container.children.length) {
                 container.remove();
             }
-        }, 6000);
+        }, success ? 6000 : 12000);
     }
 
     function emitStatus(result) {
@@ -212,12 +231,12 @@
             throw new Error("Unsupported notification type.");
         }
 
-        const phone = String(
-            input.parent_phone || ""
-        ).trim();
+        const phone = normalizePhone(input.parent_phone);
 
         if (!phone) {
-            throw new Error("Missing recipient contact number.");
+            throw new Error(
+                "The parent's number is missing or not a valid Pakistani mobile number (03XX-XXXXXXX)."
+            );
         }
 
         let details = input.details;
@@ -328,7 +347,7 @@
                 response: responseData
             };
 
-            showToast(true);
+            showToast(true, SUCCESS_MESSAGE);
 
         } catch (error) {
 
@@ -340,14 +359,14 @@
                     ? payload.event_type
                     : String(input.event_type || ""),
 
-                message: FAILURE_MESSAGE,
+                message: failureText(error),
 
                 diagnostic: error && error.message
                     ? String(error.message)
                     : "Unknown delivery error."
             };
 
-            showToast(false);
+            showToast(false, result.message);
 
             // Technical diagnostics remain in the browser console only.
             console.error(
@@ -410,6 +429,7 @@
         getLog: getLog,
         retry: retry,
         clearLog: clearLog,
+        normalizePhone: normalizePhone,
         SUCCESS_MESSAGE: SUCCESS_MESSAGE,
         FAILURE_MESSAGE: FAILURE_MESSAGE
     };
